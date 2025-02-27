@@ -8,6 +8,7 @@ from keras.applications import ResNet50
 from keras import layers, models, mixed_precision
 import sys
 from colorama import init, Fore, Style
+import konvertToOnix
 
 # Ініціалізація colorama
 init(autoreset=True)
@@ -158,6 +159,7 @@ def ModelInst(num_classes, config):
 
     return model
 
+
 def Fit(root_directory, config):
     # Увімкнення eager execution
     tf.config.run_functions_eagerly(True)
@@ -189,10 +191,24 @@ def Fit(root_directory, config):
     # Визначення кількості класів
     num_classes = len(set(Labels))
 
+
+    Colour_Model=3
+    if(config.Colour != 'RGB'):
+        Colour_Model=1
+    
     # Спроба завантажити модель
     try:
         model = tf.keras.models.load_model(os.path.join(model_directory, "model.keras"))
         print(f"{Fore.GREEN} Model successfully loaded.{Style.RESET_ALL}")
+
+        if( model.input_shape[1] != config.ImgDim) | (model.input_shape[3] != Colour_Model  ) :  # Перевірка розміру зображення
+            print(f"{Fore.RED} Failed to load model: Model parameters incorrect. Will be creating new model.{Style.RESET_ALL}")
+            print(f"{Fore.RED} Load model shape: {model.input_shape}.{Style.RESET_ALL}")
+            print(f"{Fore.RED} Input shape: (Nome, {config.ImgDim}, {config.ImgDim}, {Colour_Model}).{Style.RESET_ALL}")
+
+            model = ModelInst(num_classes,config)  # Переконайтесь, що ModelInst правильно визначено
+
+            print(f"{Fore.GREEN} Model successfully lcreated.{Style.RESET_ALL}")
     except Exception as e:
         print(f"{Fore.RED} Failed to load model: {e}. Creating a new model.{Style.RESET_ALL}")
         model = ModelInst(num_classes,config)  # Переконайтесь, що ModelInst правильно визначено
@@ -220,6 +236,9 @@ def Fit(root_directory, config):
         print(f"{Fore.GREEN} Saved Labels to {data_file_path}{Style.RESET_ALL}")
     except Exception as e:
         raise RuntimeError(f"ERROR Save Labels: {e}")
+    
+    konvertToOnix.load_and_convert_model(os.path.join(model_directory, "model.keras") , config.Device)
+
 
 if __name__ == "__main__":
 
