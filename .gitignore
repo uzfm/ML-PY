@@ -1,0 +1,12 @@
+# Ignore Python cache
+__pycache__/
+
+# Ignore PyInstaller build and dist folders
+build/
+dist/
+
+# Ignore PyInstaller spec files
+*.spec
+
+# Ignore generated executable files
+ML.exe
