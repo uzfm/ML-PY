@@ -401,10 +401,86 @@ def load_or_create_model(model_directory, ModelInst, num_classes, config, Colour
 
 
 
+def print_training_progress(epoch, total_epochs, train_loss, train_accuracy, val_loss, val_accuracy):
+    """
+    Displays compact training progress with metrics in a single line.
+    """
+    print(
+        f"{Fore.YELLOW}Epoch {epoch}/{total_epochs}{Style.RESET_ALL} | "
+        f"{Fore.GREEN}Training Metrics: Loss: {train_loss:.4f}, Accuracy: {train_accuracy:.2%}{Style.RESET_ALL} | "
+        f"{Fore.BLUE}Validation Metrics: Loss: {val_loss:.4f}, Accuracy: {val_accuracy:.2%}{Style.RESET_ALL}"
+    )
 
+def print_final_summary(total_epochs, final_train_loss, final_train_accuracy, final_val_loss, final_val_accuracy):
+    """
+    Displays a detailed summary after training completion.
+    """
+    print(f"\n{Fore.CYAN}{'='*50}")
+    print(f"{Fore.GREEN}{'📊 FINAL TRAINING SUMMARY':^50}{Style.RESET_ALL}")
+    print(f"{Fore.CYAN}{'='*50}")
+    print(f"{Fore.MAGENTA}{'Training Metrics':<25}{Style.RESET_ALL}---  {Fore.GREEN}Loss: {final_train_loss:.4f}{Style.RESET_ALL}   {Fore.GREEN}Accuracy: {final_train_accuracy:.2%}{Style.RESET_ALL}  ---")
+    print(f"{Fore.MAGENTA}{'Validation Metrics':<25}{Style.RESET_ALL}---  {Fore.BLUE}Loss: {final_val_loss:.4f}{Style.RESET_ALL}  {Fore.BLUE}Accuracy: {final_val_accuracy:.2%}{Style.RESET_ALL}  ---")
+  
 
+    
+    # Overall model accuracy
+    overall_accuracy = (final_train_accuracy + final_val_accuracy) / 2
+    print(f"\n{Fore.CYAN}{'Overall Model Accuracy:':<25}{Fore.YELLOW}{overall_accuracy:.2%}{Style.RESET_ALL}")
 
+    # Explanation of metrics
+    print(f"\n{Fore.YELLOW}{'📌 Explanation of Metrics':<25}{Style.RESET_ALL}")
+    print(f"{Fore.GREEN}Training Loss:{Style.RESET_ALL} Indicates how well the model is learning on the training data.")
+    print(f"{Fore.GREEN}Training Accuracy:{Style.RESET_ALL} Percentage of correct predictions on the training data.")
+    print(f"{Fore.BLUE}Validation Loss:{Style.RESET_ALL} Indicates how well the model performs on the validation data.")
+    print(f"{Fore.BLUE}Validation Accuracy:{Style.RESET_ALL} Percentage of correct predictions on the validation data.")
 
+    # Recommendations
+    print(f"\n{Fore.YELLOW}{'📌 Recommendations':<25}{Style.RESET_ALL}")
+    if final_val_accuracy > 0.8:
+        print(f"{Fore.GREEN}✅ The model demonstrates high accuracy on validation data!{Style.RESET_ALL}")
+    elif final_val_accuracy > 0.5:
+        print(f"{Fore.YELLOW}⚠️ The model has moderate accuracy. Consider increasing epochs or improving data quality.{Style.RESET_ALL}")
+    else:
+        print(f"{Fore.RED}❌ Low accuracy. Consider revising the model architecture or improving data quality.{Style.RESET_ALL}")
+    
+    if final_train_loss > final_val_loss:
+        print(f"{Fore.YELLOW}💡 Recommendation: The model might be underfitting. Try increasing the number of epochs.{Style.RESET_ALL}")
+    elif final_train_loss < final_val_loss:
+        print(f"{Fore.YELLOW}💡 Recommendation: The model might be overfitting. Consider increasing data volume or adding regularization.{Style.RESET_ALL}")
+    else:
+        print(f"{Fore.GREEN}✅ The balance between training and validation metrics looks good.{Style.RESET_ALL}")
+    print(f"{Fore.CYAN}{'='*50}{Style.RESET_ALL}")
+
+def update_settings_file(file_path, overall_accuracy):
+    """
+    Оновлює файл Settings.txt, додаючи або оновлюючи значення Overall Model Accuracy.
+    """
+    try:
+        lines = []
+        updated = False
+
+        # Читаємо існуючий файл
+        with open(file_path, 'r') as file:
+            for line in file:
+                if line.startswith("Overall Model Accuracy:"):
+                    # Оновлюємо рядок, якщо він вже існує
+                    lines.append(f"Overall Model Accuracy: {overall_accuracy:.2f}%\n")
+                    updated = True
+                else:
+                    lines.append(line)
+
+        # Якщо рядок не знайдено, додаємо його в кінець
+        if not updated:
+            lines.append(f"Overall Model Accuracy: {overall_accuracy:.2f}%\n")
+
+        # Записуємо оновлений файл
+        with open(file_path, 'w') as file:
+            file.writelines(lines)
+
+        print(f"{Fore.GREEN}✅ Overall Model Accuracy saved to Settings.txt: {overall_accuracy:.2f}%{Style.RESET_ALL}")
+
+    except Exception as e:
+        print(f"{Fore.RED}❌ Failed to update Settings.txt: {e}{Style.RESET_ALL}")
 
 
 
@@ -463,7 +539,48 @@ def Fit(root_directory, config):
     # Навчання моделі
     try:
 
-        model.fit(train_dataset, epochs=config.Epoh, validation_data=test_dataset)
+     # model.fit(train_dataset, epochs=config.Epoh, validation_data=test_dataset)
+    
+        total_epochs = config.Epoh
+        final_train_loss, final_train_accuracy = 0, 0
+        final_val_loss, final_val_accuracy = 0, 0
+
+        for epoch in range(1, total_epochs + 1):
+            # Навчання на одній епосі
+            history = model.fit(
+                train_dataset,
+                validation_data=test_dataset,
+                epochs=1,
+                verbose=0  # Вимикаємо стандартний вивід
+            )
+
+            # Отримання метрик
+            train_loss = history.history['loss'][0]
+            train_accuracy = history.history['accuracy'][0]
+            val_loss = history.history['val_loss'][0]
+            val_accuracy = history.history['val_accuracy'][0]
+
+            # Збереження фінальних метрик
+            final_train_loss, final_train_accuracy = train_loss, train_accuracy
+            final_val_loss, final_val_accuracy = val_loss, val_accuracy
+
+            # Вивід прогресу
+            print_training_progress(epoch, total_epochs, train_loss, train_accuracy, val_loss, val_accuracy)
+
+        # Вивід підсумку після завершення навчання
+        print_final_summary(total_epochs, final_train_loss, final_train_accuracy, final_val_loss, final_val_accuracy)
+
+         # Обчислення загальної точності моделі
+        overall_accuracy = (final_train_accuracy + final_val_accuracy) / 2
+
+        # Оновлення Settings.txt
+        settings_file_path = os.path.join(root_directory, 'Settings.txt')
+        update_settings_file(settings_file_path, overall_accuracy)
+
+
+
+
+
     except Exception as e:
         raise RuntimeError(f"Помилка під час навчання: {e}")
 
