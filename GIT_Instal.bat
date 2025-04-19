@@ -5,12 +5,16 @@ echo Виберіть дію:
 echo [1] Налаштування Git і відправка змін до репозиторію
 echo [2] Видалення гілки main і перейменування поточної гілки
 echo [3] Створення нової гілки без історії (orphan branch)
+echo [4] Видалення останнього коміту
+echo [5] Очищення кешу Git
 echo ============================================
-set /p choice=Введіть номер дії (1, 2 або 3): 
+set /p choice=Введіть номер дії (1, 2, 3, 4 або 5): 
 
 if "%choice%"=="1" goto setup_git
 if "%choice%"=="2" goto manage_branches
 if "%choice%"=="3" goto orphan_branch
+if "%choice%"=="4" goto delete_last_commit
+if "%choice%"=="5" goto clear_cache
 
 echo ❌ Невірний вибір. Спробуйте ще раз.
 pause
@@ -138,150 +142,73 @@ echo Нова гілка без історії успішно створена �
 pause
 exit /b
 
-
-Ось оновлений код для вашого файлу GIT_Instal.bat. Я додам його прямо у файл:
-
-```bat
-@echo off
-chcp 65001 >nul
+:delete_last_commit
 echo ============================================
-echo Виберіть дію:
-echo [1] Налаштування Git і відправка змін до репозиторію
-echo [2] Видалення гілки main і перейменування поточної гілки
-echo [3] Створення нової гілки без історії (orphan branch)
+echo Видалення останнього коміту
 echo ============================================
-set /p choice=Введіть номер дії (1, 2 або 3): 
 
-if "%choice%"=="1" goto setup_git
-if "%choice%"=="2" goto manage_branches
-if "%choice%"=="3" goto orphan_branch
+REM Видалення останнього коміту
+git reset --hard HEAD~1
+if %errorlevel% neq 0 (
+    echo ❌ Не вдалося видалити останній коміт.
+    pause
+    exit /b
+)
 
-echo ❌ Невірний вибір. Спробуйте ще раз.
+REM Завантаження змін на сервер
+git push origin --force
+if %errorlevel% neq 0 (
+    echo ❌ Не вдалося завантажити зміни після видалення коміту.
+    pause
+    exit /b
+)
+
+echo ============================================
+echo Останній коміт успішно видалено!
 pause
 exit /b
 
-:setup_git
+:clear_cache
 echo ============================================
-echo Налаштування Git і відправка змін до репозиторію
-echo ============================================
-
-REM Налаштування імені користувача для Git
-git config user.name "uzfm"
-git config user.email "uzfm@ukr.net"
-
-REM Перевірка підключення до віддаленого репозиторію
-git remote -v
-
-REM Перейменування основної гілки на main (якщо потрібно)
-git branch -M main
-
-REM Відправка змін до віддаленого репозиторію
-git push -u origin main
-
-REM Перевірка статусу репозиторію
-git status
-
-echo ============================================
-echo Налаштування завершено!
-pause
-exit /b
-
-:manage_branches
-echo ============================================
-echo Видалення гілки main і перейменування поточної гілки
+echo Очищення кешу Git
 echo ============================================
 
-REM Видалення локальної гілки main
-git branch -D main
+REM Видалення кешованих файлів
+git rm -r --cached .
 if %errorlevel% neq 0 (
-    echo ❌ Не вдалося видалити гілку main. Переконайтеся, що ви не перебуваєте в цій гілці.
+    echo ❌ Не вдалося очистити кеш.
     pause
     exit /b
 )
 
-REM Перейменування поточної гілки на main
-git branch -m main
-if %errorlevel% neq 0 (
-    echo ❌ Не вдалося перейменувати гілку. Перевірте, чи ви перебуваєте в потрібній гілці.
-    pause
-    exit /b
-)
-
-REM Завантаження нової гілки main на сервер
-git push origin main --force
-if %errorlevel% neq 0 (
-    echo ❌ Не вдалося завантажити гілку main на сервер.
-    pause
-    exit /b
-)
-
-REM Видалення старої гілки main на сервері (якщо потрібно)
-git push origin --delete main
-if %errorlevel% neq 0 (
-    echo ❌ Не вдалося видалити стару гілку main на сервері.
-    pause
-    exit /b
-)
-
-echo ============================================
-echo Гілка main успішно перейменована і завантажена!
-pause
-exit /b
-
-:orphan_branch
-echo ============================================
-echo Створення нової гілки без історії (orphan branch)
-echo ============================================
-
-REM Створення нової гілки без історії
-git checkout --orphan clean-branch
-if %errorlevel% neq 0 (
-    echo ❌ Не вдалося створити нову гілку без історії.
-    pause
-    exit /b
-)
-
-REM Додавання всіх файлів
+REM Додавання файлів заново
 git add .
 if %errorlevel% neq 0 (
-    echo ❌ Не вдалося додати файли до нової гілки.
+    echo ❌ Не вдалося додати файли після очищення кешу.
     pause
     exit /b
 )
 
 REM Створення нового коміту
-git commit -m "Створено нову гілку без історії"
+git commit -m "Очищено кеш і створено новий коміт"
 if %errorlevel% neq 0 (
-    echo ❌ Не вдалося створити коміт.
+    echo ❌ Не вдалося створити новий коміт після очищення кешу.
     pause
     exit /b
 )
 
-REM Видалення старої гілки BRANCH-19.04.2025 локально
-git branch -D BRANCH-19.04.2025
+REM Завантаження змін на сервер
+git push origin --force
 if %errorlevel% neq 0 (
-    echo ❌ Не вдалося видалити стару гілку BRANCH-19.04.2025.
+    echo ❌ Не вдалося завантажити зміни після очищення кешу.
     pause
     exit /b
 )
-
-REM Завантаження нової гілки на сервер
-git push origin clean-branch --force
-if %errorlevel% neq 0 (
-    echo ❌ Не вдалося завантажити нову гілку на сервер.
-    pause
-    exit /b
-)
-
-REM Перейменування нової гілки на BRANCH-19.04.2025
-git branch -m BRANCH-19.04.2025
-git push origin BRANCH-19.04.2025 --force
 
 echo ============================================
-echo Нова гілка без історії успішно створена і завантажена!
+echo Кеш успішно очищено, і створено новий коміт!
 pause
 exit /b
-```
 
 REM ============================================================
 REM FILE: GIT_Instal.bat
