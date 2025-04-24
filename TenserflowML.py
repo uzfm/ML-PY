@@ -464,20 +464,20 @@ def update_settings_file(file_path, overall_accuracy):
             for line in file:
                 if line.startswith("Overall Model Accuracy:"):
                     # Оновлюємо рядок, якщо він вже існує
-                    lines.append(f"Overall Model Accuracy: {overall_accuracy:.2f}%\n")
+                    lines.append(f"Overall Model Accuracy: {overall_accuracy:.2%}\n")
                     updated = True
                 else:
                     lines.append(line)
 
         # Якщо рядок не знайдено, додаємо його в кінець
         if not updated:
-            lines.append(f"Overall Model Accuracy: {overall_accuracy:.2f}%\n")
+            lines.append(f"Overall Model Accuracy: {overall_accuracy:.2%}\n")
 
         # Записуємо оновлений файл
         with open(file_path, 'w') as file:
             file.writelines(lines)
 
-        print(f"{Fore.GREEN}✅ Overall Model Accuracy saved to Settings.txt: {overall_accuracy:.2f}%{Style.RESET_ALL}")
+        print(f"{Fore.GREEN}✅ Overall Model Accuracy saved to Settings.txt: {overall_accuracy:.2%} {Style.RESET_ALL}")
 
     except Exception as e:
         print(f"{Fore.RED}❌ Failed to update Settings.txt: {e}{Style.RESET_ALL}")
@@ -649,7 +649,7 @@ if __name__ == "__main__":
         print(f"{Fore.YELLOW}📂 Settings file found : {sys.argv} {Style.RESET_ALL}")
         Start_URL = sys.argv[1]
     else:
-        Start_URL = os.path.join("E:\\Storage\\DataSet\\Gray")  # Замість цього може бути динамічний шлях
+        Start_URL = os.path.join("E:\\Storage\\DataSet\\GrayHD1010Two")  # Замість цього може бути динамічний шлях
 
     if not Start_URL or not os.path.exists(Start_URL):
         print(f"{Fore.RED}❌ Invalid model path. Exiting program.{Style.RESET_ALL}")
