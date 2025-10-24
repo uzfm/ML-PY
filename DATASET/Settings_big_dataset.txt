@@ -1,0 +1,38 @@
+# ============================================
+# 🔧 ОПТИМІЗОВАНО ДЛЯ ВЕЛИКИХ ДАТАСЕТІВ
+# ============================================
+
+Device: BigDataset                # Ідентифікатор для великих датасетів
+Epochs: 30                       # Менше епох через великий обсяг даних
+BatchSize: 64                    # Збільшений batch для швидкості
+Colour: RGB
+ImgDim: 128
+ValidSplit: 0.15                 # Менша валідація для більше тренувальних даних
+ChooseModeMl: ResNet64
+
+# Стандартна класифікація
+UseMetricLearning: false
+
+# Мінімальна регуляризація (великі датасети менше переобучуються)
+DropoutRate1: 0.02
+DropoutRate2: 0.05  
+DropoutRate3: 0.1
+L2Regularization: 0.000001
+LearningRate: 0.002              # Вища швидкість для великих даних
+WeightDecay: 0.000001
+
+# Callbacks для великих датасетів
+EarlyStoppingPatience: 8         # Менше терпіння (великі дані швидше сходяться)
+ReduceLRPatience: 4              # Швидше зменшення LR
+ReduceLRFactor: 0.5
+MonitorMetric: val_accuracy
+MaxEpochs: 50
+SaveBestOnly: true
+RestoreBestWeights: true
+
+# 🚀 ЕФЕКТИВНЕ ЗАВАНТАЖЕННЯ (автоматично для великих датасетів)
+UseEfficientLoader: true         # Пакетне завантаження
+MaxBatchSize: 128               # Максимальний batch для RTX 3080
+
+Overall Model
+Accuracy: 95.14%

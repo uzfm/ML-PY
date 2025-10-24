@@ -1,0 +1,42 @@
+# ============================================
+# 🖥️ КОНФІГ ДЛЯ СЛАБКИХ КОМП'ЮТЕРІВ (4-8GB RAM)
+# ============================================
+
+Device: LowEndPC                # Слабкий комп'ютер
+Epochs: 30
+BatchSize: 16                   # Малий batch для економії пам'яті
+Colour: RGB
+ImgDim: 128
+ValidSplit: 0.2
+ChooseModeMl: ResNet64
+
+# Стандартна класифікація
+UseMetricLearning: false
+
+# Помірна регуляризація
+DropoutRate1: 0.1
+DropoutRate2: 0.2  
+DropoutRate3: 0.3
+L2Regularization: 0.0001
+LearningRate: 0.001
+WeightDecay: 0.0001
+
+# Callbacks
+EarlyStoppingPatience: 15
+ReduceLRPatience: 7
+ReduceLRFactor: 0.5
+MonitorMetric: val_accuracy
+MaxEpochs: 50
+SaveBestOnly: true
+RestoreBestWeights: true
+
+# 🧠 ПОРОГИ ДЛЯ СЛАБКИХ ПК (раннє спрацьювання ефективного завантаження)
+UseEfficientLoader: true
+MaxBatchSize: 32                # Невеликий максимальний batch
+MaxImagesPerClass: 0
+EfficientLoaderMinTotal: 3000   # Низький поріг загальних зображень
+EfficientLoaderMinClass: 500    # Низький поріг на клас
+AutoBatchSizeThreshold: 5000    # Раннє збільшення batch
+
+Overall Model
+Accuracy: 95.14%

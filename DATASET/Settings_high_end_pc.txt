@@ -1,0 +1,42 @@
+# ============================================
+# 🚀 КОНФІГ ДЛЯ ПОТУЖНИХ КОМП'ЮТЕРІВ (16+ GB RAM)
+# ============================================
+
+Device: HighEndPC              # Потужний комп'ютер
+Epochs: 50
+BatchSize: 64                  # Великий batch для швидкості
+Colour: RGB
+ImgDim: 128
+ValidSplit: 0.15
+ChooseModeMl: ResNet64
+
+# Стандартна класифікація
+UseMetricLearning: false
+
+# Мінімальна регуляризація
+DropoutRate1: 0.03
+DropoutRate2: 0.05  
+DropoutRate3: 0.1
+L2Regularization: 0.000001
+LearningRate: 0.002
+WeightDecay: 0.000001
+
+# Callbacks
+EarlyStoppingPatience: 10
+ReduceLRPatience: 5
+ReduceLRFactor: 0.7
+MonitorMetric: val_accuracy
+MaxEpochs: 100
+SaveBestOnly: true
+RestoreBestWeights: true
+
+# 🔥 ПОРОГИ ДЛЯ ПОТУЖНИХ ПК (пізнє спрацьювання, більше даних в пам'ять)
+UseEfficientLoader: true
+MaxBatchSize: 128              # Великий максимальний batch
+MaxImagesPerClass: 0
+EfficientLoaderMinTotal: 20000 # Високий поріг загальних зображень
+EfficientLoaderMinClass: 5000  # Високий поріг на клас
+AutoBatchSizeThreshold: 30000  # Пізнє збільшення batch
+
+Overall Model
+Accuracy: 95.14%

@@ -1,0 +1,42 @@
+# ============================================
+# 💻 КОНФІГ ДЛЯ СЕРЕДНІХ КОМП'ЮТЕРІВ (8-16GB RAM)
+# ============================================
+
+Device: MidRangePC             # Середній комп'ютер
+Epochs: 40
+BatchSize: 32                  # Стандартний batch
+Colour: RGB
+ImgDim: 128
+ValidSplit: 0.15
+ChooseModeMl: ResNet64
+
+# Стандартна класифікація
+UseMetricLearning: false
+
+# Мінімальна регуляризація
+DropoutRate1: 0.05
+DropoutRate2: 0.1  
+DropoutRate3: 0.15
+L2Regularization: 0.00001
+LearningRate: 0.001
+WeightDecay: 0.00001
+
+# Callbacks
+EarlyStoppingPatience: 12
+ReduceLRPatience: 6
+ReduceLRFactor: 0.5
+MonitorMetric: val_accuracy
+MaxEpochs: 80
+SaveBestOnly: true
+RestoreBestWeights: true
+
+# ⚖️ ПОРОГИ ДЛЯ СЕРЕДНІХ ПК (помірне спрацьювання)
+UseEfficientLoader: true
+MaxBatchSize: 64               # Середній максимальний batch
+MaxImagesPerClass: 0
+EfficientLoaderMinTotal: 8000  # Помірний поріг загальних зображень
+EfficientLoaderMinClass: 1000  # Помірний поріг на клас (як ви просили)
+AutoBatchSizeThreshold: 12000  # Помірне збільшення batch
+
+Overall Model
+Accuracy: 95.14%

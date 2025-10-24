@@ -1,0 +1,67 @@
+# Конфігурація навчання ML-PY
+# Основні параметри
+Device: C2S10
+Epochs: 50
+BatchSize: 32
+Colour: RGB
+ImgDim: 128
+ValidSplit: 0.2
+ChooseModeMl: ResNet64
+
+# Metric Learning налаштування
+UseMetricLearning: true
+MetricLearningType: triplet
+EmbeddingDim: 128
+TripletMargin: 0.5
+CenterLossAlpha: 0.3
+CenterLossFactor: 0.001
+
+# === ПАРАМЕТРИ РЕГУЛЯРИЗАЦІЇ ===
+# Dropout для різних шарів моделі
+DropoutRate1: 0.4         # Для конволюційних шарів (0.2-0.5)
+DropoutRate2: 0.6         # Для Dense шарів (0.4-0.7)  
+DropoutRate3: 0.7         # Для фінального шару (0.5-0.8)
+
+# L2 регуляризація ваг
+L2Regularization: 0.01    # Сила L2 регуляризації (0.001-0.1)
+
+# === ПАРАМЕТРИ НАВЧАННЯ ===
+# Швидкість навчання
+LearningRate: 0.0005      # Learning rate (0.0001-0.01)
+WeightDecay: 0.01         # Weight decay для AdamW (0.001-0.1)
+
+# === ПАРАМЕТРИ КОНТРОЛЮ НАВЧАННЯ ===
+# EarlyStopping - зупинка при погіршенні
+EarlyStoppingPatience: 10  # Скільки епох чекати покращення (5-20)
+
+# ReduceLROnPlateau - зменшення learning rate
+ReduceLRPatience: 5       # Скільки епох чекати перед зменшенням LR (3-10)
+ReduceLRFactor: 0.5       # На скільки зменшувати LR (0.1-0.8)
+
+# Що моніторити
+MonitorMetric: val_loss   # val_loss або val_accuracy
+
+# Додаткові параметри
+MaxEpochs: 100           # Максимальна кількість епох
+SaveBestOnly: true       # Зберігати тільки найкращу модель
+RestoreBestWeights: true # Відновлювати найкращі ваги при зупинці
+
+# === РЕКОМЕНДАЦІЇ ПО НАЛАШТУВАННЮ ===
+# Для зменшення overfitting:
+# - Збільшіть DropoutRate2 та DropoutRate3 до 0.7-0.8
+# - Збільшіть L2Regularization до 0.05-0.1
+# - Зменшіть LearningRate до 0.0001-0.0003
+# - Зменшіть BatchSize до 16-24
+
+# Для прискорення навчання:
+# - Зменшіть DropoutRate1-3 до 0.3-0.5
+# - Зменшіть L2Regularization до 0.001-0.005  
+# - Збільшіть LearningRate до 0.001-0.005
+# - Збільшіть BatchSize до 64-128
+
+# Для стабільності:
+# - EarlyStoppingPatience: 15-20
+# - ReduceLRPatience: 7-10
+# - ReduceLRFactor: 0.3-0.5
+
+Overall Model Accuracy: 0.00%

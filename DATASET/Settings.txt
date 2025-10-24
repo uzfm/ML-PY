@@ -1,0 +1,49 @@
+# Конфігурація навчання ML-PY
+# Основні параметри
+Device: C2S10
+Epochs: 50
+BatchSize: 32
+Colour: RGB
+ImgDim: 128
+ValidSplit: 0.2
+ChooseModeMl: ResNet64
+
+# Metric Learning налаштування
+UseMetricLearning: true
+MetricLearningType: triplet
+EmbeddingDim: 128
+TripletMargin: 0.5
+CenterLossAlpha: 0.3
+CenterLossFactor: 0.001
+
+# === ОПТИМАЛЬНІ ПАРАМЕТРИ ПРОТИ OVERFITTING ===
+# Dropout для різних шарів моделі
+DropoutRate1: 0.4         # Для конволюційних шарів
+DropoutRate2: 0.6         # Для Dense шарів  
+DropoutRate3: 0.7         # Для фінального шару
+
+# L2 регуляризація ваг
+L2Regularization: 0.01    # Сила L2 регуляризації
+
+# === ПАРАМЕТРИ НАВЧАННЯ ===
+# Швидкість навчання (зменшено для стабільності)
+LearningRate: 0.0005      # Learning rate
+WeightDecay: 0.01         # Weight decay для AdamW
+
+# === ПАРАМЕТРИ КОНТРОЛЮ НАВЧАННЯ ===
+# EarlyStopping - зупинка при погіршенні
+EarlyStoppingPatience: 10  # Скільки епох чекати покращення
+
+# ReduceLROnPlateau - зменшення learning rate
+ReduceLRPatience: 5       # Скільки епох чекати перед зменшенням LR
+ReduceLRFactor: 0.5       # На скільки зменшувати LR
+
+# Що моніторити
+MonitorMetric: val_loss   # val_loss або val_accuracy
+
+# Додаткові параметри
+MaxEpochs: 100           # Максимальна кількість епох
+SaveBestOnly: true       # Зберігати тільки найкращу модель
+RestoreBestWeights: true # Відновлювати найкращі ваги при зупинці
+
+Overall Model Accuracy: 0.00%
