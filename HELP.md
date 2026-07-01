@@ -1,5 +1,8 @@
 # ML Trainer Guide
 
+> This document is the detailed Ukrainian help page for the project.
+> The GitHub repository home page uses [README.md](README.md).
+
 Цей файл призначений як окремий гайд для GitHub і для локального читання.
 
 ## Що робить програма
