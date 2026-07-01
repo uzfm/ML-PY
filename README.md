@@ -1,100 +1,764 @@
 # ML Trainer
 
-Desktop Python + HTML project for dataset browsing, training, and analysis.
+Простий Python + HTML проєкт для навчання моделі на папці зображень, перегляду результатів і збереження налаштувань.
 
-## What This Project Does
+## Що робить проєкт
 
-- Loads a dataset from a selected folder.
-- Trains a model from the `my_project` workflow.
-- Shows analysis results and reports in the browser UI.
-- Saves settings for repeated runs.
+- бере папку датасету;
+- читає `SAMPLES/`;
+- навчає модель;
+- показує аналіз у веб-інтерфейсі;
+- зберігає `settings.json` і результати;
+- дозволяє працювати з `model.keras` та іншими файлами моделі.
 
-## Main Parts
-
-- `TenserflowML.py` - main Python entry point.
-- `Instal.py` - installation or setup helper.
-- `metric_learning.py` - training and metric logic.
-- `Predict.py` - inference or prediction path.
-- `my_project/` - web UI assets and trainer frontend.
-
-## Project Layout
+## Як має виглядати структура
 
 ```text
-ML-PY/
-├── my_project/
-├── TenserflowML.py
-├── metric_learning.py
-├── Predict.py
-├── Instal.py
-└── README.md
-```
-
-## Quick Start
-
-1. Open the project in your Python environment.
-2. Run the main launcher.
-3. Select the dataset folder.
-4. Save settings.
-5. Start training.
-6. Review results in the UI.
-
-## Notes
-
-- Large build outputs are excluded with `.gitignore`.
-- Do not commit `build/`, `dist/`, `*.exe`, `*.zip`, `*.rar`, or log files.
-
-## Detailed Guide
-
-The detailed Ukrainian guide now lives here in the main README.
-
-### How the Program Works
-
-The project has two main parts:
-
-- `HTML` handles the interface, buttons, tabs, tables, folder tree, image mosaic, and charts.
-- `Python` handles dataset reading, training, analysis, logging, settings storage, and browser output.
-
-### How To Work
-
-1. Select the dataset folder.
-2. Click `Save` to store the path and settings.
-3. In the `Training` tab, set training parameters.
-4. Click `Training`.
-5. In the `Analysis` tab, review categories in `SAMPLES`, run analysis, and inspect results.
-6. In the `Charts` tab, review training history and reports.
-
-### External Access
-
-The program is local by default. To open it from another PC over the internet, use one of these options:
-
-- router port forwarding;
-- VPN between networks;
-- a tunnel instead of direct access.
-
-Important:
-
-- the server listens on port `8000`;
-- locally it is available at `http://127.0.0.1:8000/`;
-- external access uses port `400` on the router;
-- if you connect from another PC, use the external address or tunnel.
-
-### Model Folder Structure
-
-Typical structure:
-
-```text
-my_model/
+project_root/
 ├── SAMPLES/
-│   ├── CategoryA/
-│   ├── CategoryB/
-│   └── CategoryC/
+│   ├── ClassA/
+│   ├── ClassB/
+│   └── ClassC/
 ├── model.keras
 ├── settings.json
-└── metric_learning_analysis/ or feature_analysis/
+└── reports/
 ```
 
-`SAMPLES` is the main folder with class categories:
+`SAMPLES` - це головна папка з класами.
 
-- each subfolder is one category;
-- the folder name becomes the class name;
-- images inside a category are used as examples for that class.
+- кожна підпапка = один клас;
+- назва підпапки = назва категорії;
+- усередині мають бути тільки картинки цього класу.
+
+## Головне правило
+
+Якщо не знаєш, що міняти, залишай значення за замовчуванням.
+
+Найчастіше міняють тільки:
+
+- `Epochs`
+- `BatchSize`
+- `ImgDim`
+- `ValidSplit`
+- `Colour`
+- `LearningRate`
+- `WeightDecay`
+- `DropoutRate*`
+
+Все інше краще чіпати тільки якщо розумієш, навіщо.
+
+## Усі налаштування
+
+### Папка датасету
+
+Що це:
+
+- коренева папка проєкту;
+- саме з неї програма бере `SAMPLES`, `model.keras`, `settings.json` і звіти.
+
+Правильно:
+
+- вибирай саме корінь проєкту, не окрему категорію;
+- у папці має бути `SAMPLES/`.
+
+Якщо неправильно:
+
+- категорії не завантажаться;
+- навчання не стартує;
+- аналіз нічого не знайде.
+
+Рекомендація:
+
+- завжди вказуй корінь датасету.
+
+### `Epochs`
+
+Що це:
+
+- кількість повних проходів по всьому датасету.
+
+Що змінює:
+
+- більше епох = модель вчиться довше;
+- занадто багато епох = ризик переобучення;
+- замало епох = модель не встигає навчитися.
+
+Коли ставити:
+
+- малий тестовий набір: `3-5`;
+- звичайний старт: `5-20`;
+- складний або великий датасет: `20-50`.
+
+За замовчуванням:
+
+- `5`
+
+Краще значення:
+
+- `5` для швидкої перевірки;
+- `10-20` для нормального навчання.
+
+### `BatchSize`
+
+Що це:
+
+- скільки зображень обробляється за один крок.
+
+Що змінює:
+
+- більший batch швидший, але потребує більше RAM/VRAM;
+- менший batch повільніший, але стабільніший.
+
+Коли ставити:
+
+- слабкий ПК: `8` або `16`;
+- звичайний ПК: `16` або `32`;
+- потужна відеокарта: `32` або `64`.
+
+За замовчуванням:
+
+- `32`
+
+Краще значення:
+
+- `16` якщо мало пам’яті;
+- `32` як універсальний варіант.
+
+### `ImgDim`
+
+Що це:
+
+- розмір картинки на вході моделі.
+
+Що змінює:
+
+- менше значення = швидше навчання;
+- більше значення = більше деталей, але повільніше.
+
+Коли ставити:
+
+- дуже прості зображення: `64`;
+- типовий старт: `96-128`;
+- дрібні деталі важливі: `128-160`.
+
+За замовчуванням:
+
+- `100`
+
+Краще значення:
+
+- `96` або `128`.
+
+### `ValidSplit`
+
+Що це:
+
+- частка даних, яку програма відкладе на перевірку.
+
+Що змінює:
+
+- дає `val_loss` і `val_accuracy`;
+- допомагає зрозуміти, чи модель не переобучається.
+
+Коли ставити:
+
+- багато даних: `0.1-0.2`;
+- мало даних: `0.1`;
+- дуже мало даних: не ставити занадто велике значення.
+
+За замовчуванням:
+
+- `0.1`
+
+Краще значення:
+
+- `0.1`
+
+### `Colour`
+
+Що це:
+
+- режим кольору входу.
+
+Варіанти:
+
+- `RGB` - кольорові зображення;
+- `GRAY` - сірі зображення.
+
+Коли ставити:
+
+- `RGB` якщо колір важливий;
+- `GRAY` якщо колір не має значення або хочеш спростити модель.
+
+За замовчуванням:
+
+- `RGB`
+
+Краще значення:
+
+- `RGB` для більшості задач.
+
+### `ChooseModeMl`
+
+Що це:
+
+- вибір режиму або архітектури моделі.
+
+Що змінює:
+
+- може вплинути на швидкість, якість і сумісність.
+
+Варіанти, які видно в інтерфейсі:
+
+- `ResNet50`
+- `ModelInst1`
+- `ModelInst`
+
+За замовчуванням:
+
+- `ResNet50`
+
+Краще значення:
+
+- `ResNet50`, якщо немає точної причини міняти.
+
+### `Device`
+
+Що це:
+
+- внутрішній ідентифікатор пристрою або режиму виконання.
+
+Що змінює:
+
+- використовується кодом для вибору шляху обробки.
+
+За замовчуванням:
+
+- `C2S10`
+
+Краще значення:
+
+- не змінювати без причини.
+
+### `LearningRate`
+
+Що це:
+
+- швидкість навчання моделі.
+
+Що змінює:
+
+- занадто великий LR дає нестабільність;
+- занадто малий LR робить навчання повільним.
+
+Коли ставити:
+
+- початок: `0.0005`;
+- якщо loss скаче: зменшити;
+- якщо модель майже не вчиться: трохи збільшити.
+
+За замовчуванням:
+
+- `0.0005`
+
+Краще значення:
+
+- `0.0001 - 0.001`
+
+### `WeightDecay`
+
+Що це:
+
+- регуляризація ваг для зменшення переобучення.
+
+Що змінює:
+
+- сильніше обмежує модель;
+- може допомогти, якщо модель занадто “запам’ятовує” дані.
+
+Коли ставити:
+
+- якщо є переобучення;
+- якщо валідація гірша за тренування.
+
+За замовчуванням:
+
+- `0.01`
+
+Краще значення:
+
+- `0.0001 - 0.01`
+
+### `DropoutRate1`
+
+Що це:
+
+- dropout для ранніх/conv шарів.
+
+Що змінює:
+
+- менше переобучення;
+- занадто велике значення може погіршити навчання.
+
+За замовчуванням:
+
+- `0.4`
+
+Краще значення:
+
+- `0.2 - 0.5`
+
+### `DropoutRate2`
+
+Що це:
+
+- dropout для dense шарів.
+
+За замовчуванням:
+
+- `0.6`
+
+Краще значення:
+
+- `0.4 - 0.7`
+
+### `DropoutRate3`
+
+Що це:
+
+- dropout для фінального шару.
+
+За замовчуванням:
+
+- `0.7`
+
+Краще значення:
+
+- `0.5 - 0.7`
+
+### `L2Regularization`
+
+Що це:
+
+- штраф на великі ваги.
+
+Що змінює:
+
+- допомагає від переобучення;
+- іноді занадто сильний L2 робить модель “слабкою”.
+
+За замовчуванням:
+
+- `0.01`
+
+Краще значення:
+
+- `0.0001 - 0.01`
+
+### `MonitorMetric`
+
+Що це:
+
+- метрика, за якою працюють `EarlyStopping` і `ReduceLR`.
+
+Варіанти:
+
+- `val_loss`
+- `val_accuracy`
+
+Що краще:
+
+- `val_loss` для стабільного навчання;
+- `val_accuracy` якщо головне - точність.
+
+За замовчуванням:
+
+- `val_loss`
+
+Рекомендація:
+
+- залишай `val_loss`, якщо не маєш особливої причини міняти.
+
+### `EarlyStoppingPatience`
+
+Що це:
+
+- скільки епох чекати без покращення, перш ніж зупинити навчання.
+
+За замовчуванням:
+
+- `10`
+
+Краще значення:
+
+- `5-10`
+
+Коли міняти:
+
+- якщо модель рано зупиняється - збільшити;
+- якщо переобучається - зменшити.
+
+### `ReduceLRPatience`
+
+Що це:
+
+- скільки епох чекати без покращення перед зменшенням learning rate.
+
+За замовчуванням:
+
+- `5`
+
+Краще значення:
+
+- `3-5`
+
+### `ReduceLRFactor`
+
+Що це:
+
+- у скільки разів зменшується learning rate.
+
+За замовчуванням:
+
+- `0.5`
+
+Краще значення:
+
+- `0.5`
+
+### `SaveBestOnly`
+
+Що це:
+
+- зберігати тільки найкращу модель.
+
+За замовчуванням:
+
+- `True`
+
+Краще значення:
+
+- `True`
+
+Рекомендація:
+
+- не вимикати.
+
+### `RestoreBestWeights`
+
+Що це:
+
+- після навчання повернути найкращі ваги.
+
+За замовчуванням:
+
+- `True`
+
+Краще значення:
+
+- `True`
+
+Рекомендація:
+
+- не вимикати.
+
+### `MaxEpochs`
+
+Що це:
+
+- верхня межа кількості епох для деяких сценаріїв.
+
+За замовчуванням:
+
+- `100`
+
+Краще значення:
+
+- залишити `100`, якщо немає окремої потреби.
+
+### `UseEfficientLoader`
+
+Що це:
+
+- вмикає ефективніше завантаження великих датасетів.
+
+За замовчуванням:
+
+- `True`
+
+Коли ставити:
+
+- `True` для великих наборів;
+- `False` для простих тестів.
+
+Рекомендація:
+
+- залишай `True`.
+
+### `MaxBatchSize`
+
+Що це:
+
+- максимальний batch size, який програма може підняти автоматично.
+
+За замовчуванням:
+
+- `64`
+
+Краще значення:
+
+- `64`
+
+Рекомендація:
+
+- не завищуй без потреби.
+
+### `MaxImagesPerClass`
+
+Що це:
+
+- максимум картинок на один клас.
+
+За замовчуванням:
+
+- `0`
+
+Що означає:
+
+- `0` = без обмеження.
+
+Коли ставити:
+
+- якщо датасет дуже великий;
+- якщо треба швидкий тест;
+- якщо класи сильно нерівні.
+
+### `EfficientLoaderMinTotal`
+
+Що це:
+
+- мінімальна загальна кількість зображень, після якої ефективний loader вмикається.
+
+За замовчуванням:
+
+- `10000`
+
+Рекомендація:
+
+- не чіпати без причини.
+
+### `EfficientLoaderMinClass`
+
+Що це:
+
+- мінімум зображень на клас, щоб ефективний loader вважав набір великим.
+
+За замовчуванням:
+
+- `1000`
+
+Рекомендація:
+
+- не чіпати без причини.
+
+### `AutoBatchSizeThreshold`
+
+Що це:
+
+- поріг, після якого програма може автоматично збільшити `BatchSize`.
+
+За замовчуванням:
+
+- `15000`
+
+Рекомендація:
+
+- не міняти, якщо не знаєш, що робиш.
+
+## Metric Learning
+
+Ці параметри потрібні тільки якщо ти реально використовуєш `UseMetricLearning = True`.
+
+### `UseMetricLearning`
+
+Що це:
+
+- вмикає metric learning режим.
+
+За замовчуванням:
+
+- `False`
+
+Рекомендація:
+
+- залишай `False`, якщо не працюєш саме з metric learning.
+
+### `MetricLearningType`
+
+Що це:
+
+- тип metric learning.
+
+Можливі значення:
+
+- `triplet`
+- `center_loss`
+
+За замовчуванням:
+
+- `triplet`
+
+Рекомендація:
+
+- залишай `triplet`, якщо не маєш чіткої причини для `center_loss`.
+
+### `EmbeddingDim`
+
+Що це:
+
+- розмір embedding-вектора.
+
+За замовчуванням:
+
+- `128`
+
+Краще значення:
+
+- `128`
+
+Коли міняти:
+
+- збільшувати тільки якщо потрібно більше простору для ознак.
+
+### `TripletMargin`
+
+Що це:
+
+- margin для triplet loss.
+
+За замовчуванням:
+
+- `0.5`
+
+Краще значення:
+
+- `0.3 - 1.0`
+
+### `CenterLossAlpha`
+
+Що це:
+
+- сила центрування для center loss.
+
+За замовчуванням:
+
+- `0.5`
+
+### `CenterLossFactor`
+
+Що це:
+
+- вага center loss у загальній функції втрат.
+
+За замовчуванням:
+
+- `0.003`
+
+## Найкращі значення за замовчуванням
+
+Якщо не хочеш нічого налаштовувати вручну, почни з цього:
+
+- `Epochs = 5`
+- `BatchSize = 32`
+- `ImgDim = 100`
+- `ValidSplit = 0.1`
+- `Colour = RGB`
+- `ChooseModeMl = ResNet50`
+- `Device = C2S10`
+- `LearningRate = 0.0005`
+- `WeightDecay = 0.01`
+- `DropoutRate1 = 0.4`
+- `DropoutRate2 = 0.6`
+- `DropoutRate3 = 0.7`
+- `L2Regularization = 0.01`
+- `MonitorMetric = val_loss`
+- `EarlyStoppingPatience = 10`
+- `ReduceLRPatience = 5`
+- `ReduceLRFactor = 0.5`
+- `SaveBestOnly = True`
+- `RestoreBestWeights = True`
+- `UseEfficientLoader = True`
+- `MaxBatchSize = 64`
+- `MaxImagesPerClass = 0`
+- `UseMetricLearning = False`
+
+## Прості пресети
+
+### Для швидкої перевірки
+
+- `Epochs = 3`
+- `BatchSize = 16`
+- `ImgDim = 64`
+- `ValidSplit = 0.1`
+- `Colour = RGB`
+- `LearningRate = 0.0005`
+
+### Для нормального старту
+
+- `Epochs = 5-10`
+- `BatchSize = 32`
+- `ImgDim = 96-128`
+- `ValidSplit = 0.1`
+- `Colour = RGB`
+- `LearningRate = 0.0005`
+
+### Для великого датасету
+
+- `Epochs = 10-20`
+- `BatchSize = 32-64`
+- `ImgDim = 128`
+- `ValidSplit = 0.1-0.2`
+- `UseEfficientLoader = True`
+
+### Для слабкого комп'ютера
+
+- `Epochs = 5`
+- `BatchSize = 8-16`
+- `ImgDim = 64-96`
+- `Colour = GRAY` тільки якщо колір не важливий
+
+## Як зрозуміти, що налаштування треба міняти
+
+- якщо `loss` падає, а `val_loss` росте - є переобучення;
+- якщо навчання повільне - перевір `BatchSize`, `ImgDim`, `LearningRate`;
+- якщо модель нічого не вчить - перевір `LearningRate`, `Epochs`, якість `SAMPLES`;
+- якщо пам'яті не вистачає - зменшуй `BatchSize` і `ImgDim`;
+- якщо точність низька - перевір дані, `Colour`, `Epochs` і структуру `SAMPLES`.
+
+## Як запускати правильно
+
+1. Вибери кореневу папку проєкту.
+2. Переконайся, що там є `SAMPLES/`.
+3. Перевір, що класи розкладені по окремих папках.
+4. Залиш базові параметри.
+5. Збережи налаштування.
+6. Запусти навчання.
+7. Подивись `loss`, `accuracy`, `val_loss`, `val_accuracy`.
+
+## Що краще не чіпати без потреби
+
+- `Device`
+- `ChooseModeMl`
+- `UseMetricLearning`
+- `MetricLearningType`
+- `EmbeddingDim`
+- `CenterLossAlpha`
+- `CenterLossFactor`
+- `EfficientLoaderMinTotal`
+- `EfficientLoaderMinClass`
+- `AutoBatchSizeThreshold`
+
+## Документація
+
+Цей файл є головною сторінкою репозиторію на GitHub.
+
