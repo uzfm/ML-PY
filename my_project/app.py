@@ -1,0 +1,1079 @@
+from __future__ import annotations
+
+import json
+import threading
+import traceback
+import webbrowser
+import mimetypes
+import socket
+import shutil
+import time
+import urllib.request
+import zipfile
+from dataclasses import dataclass, asdict
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import sys
+import numpy as np
+from PIL import Image
+from urllib.parse import parse_qs, urlparse
+import subprocess
+import os
+
+BASE_DIR = Path(__file__).resolve().parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+PARENT_DIR = BASE_DIR.parent
+if str(PARENT_DIR) not in sys.path:
+    sys.path.insert(0, str(PARENT_DIR))
+
+import train_model
+
+SETTINGS_PATH = BASE_DIR / "settings.json"
+LOG_PATH = BASE_DIR / "app.log"
+INDEX_PATH = BASE_DIR / "index.html"
+DEFAULT_SAMPLES_DIR = None
+CONSOLE_HTML = """<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Console</title>
+  <style>
+    body{margin:0;background:#0b0f14;color:#d7e0ea;font-family:Consolas,Menlo,monospace}
+    .bar{position:sticky;top:0;background:#111827;padding:10px 14px;border-bottom:1px solid #233041}
+    .log{white-space:pre-wrap;padding:14px;line-height:1.35;min-height:100vh}
+  </style>
+</head>
+<body>
+  <div class="bar">Console</div>
+  <div id="log" class="log">Waiting for output...</div>
+  <script>
+    const log = document.getElementById('log');
+    const es = new EventSource('/api/stream');
+    es.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (data && data.text) {
+          log.textContent += data.text;
+          window.scrollTo(0, document.body.scrollHeight);
+        }
+      } catch (e) {
+        log.textContent += String(event.data) + '\\n';
+      }
+    };
+    es.onerror = () => {
+      log.textContent += '\\n[console] disconnected\\n';
+    };
+  </script>
+</body>
+</html>"""
+
+
+def log_event(message: str):
+    LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    line = message.rstrip("\n") + "\n"
+    with LOG_PATH.open("a", encoding="utf-8") as fh:
+        fh.write(line)
+    with LOG_CONDITION:
+        LOG_BUFFER.append(line)
+        if len(LOG_BUFFER) > 2000:
+            del LOG_BUFFER[:1000]
+        LOG_CONDITION.notify_all()
+    sys.__stdout__.write(line)
+    sys.__stdout__.flush()
+
+
+class ConsoleStream:
+    def __init__(self, prefix: str = ""):
+        self.prefix = prefix
+        self._buffer = ""
+
+    def write(self, text):
+        if not text:
+            return
+        self._buffer += text
+        while "\n" in self._buffer:
+            line, self._buffer = self._buffer.split("\n", 1)
+            if line.strip():
+                log_event(self.prefix + line)
+
+    def flush(self):
+        if self._buffer.strip():
+            log_event(self.prefix + self._buffer)
+            self._buffer = ""
+
+
+@dataclass
+class AppState:
+    dataset_path: str = ""
+    status: str = "Готово"
+    progress: str = ""
+    progress_value: int = 0
+    eta: str = ""
+    epoch_info: str = ""
+    use_loader_path: bool = False
+    metrics: dict | None = None
+    last_result: dict | None = None
+    analysis: dict | None = None
+    busy: bool = False
+    settings: dict | None = None
+
+
+STATE = AppState()
+STATE_LOCK = threading.Lock()
+LOG_LOCK = threading.Lock()
+LOG_CONDITION = threading.Condition(LOG_LOCK)
+LOG_BUFFER: list[str] = []
+SERVER: ThreadingHTTPServer | None = None
+SERVER_HOST = "0.0.0.0"
+SERVER_PORT = 8000
+EXTERNAL_PORT = 400
+LOCAL_URL = ""
+LAN_URL = ""
+PUBLIC_URL = ""
+
+
+def state_dict():
+    with STATE_LOCK:
+        payload = sanitize_jsonable(asdict(STATE))
+    payload["local_url"] = LOCAL_URL
+    payload["lan_url"] = LAN_URL
+    payload["public_url"] = PUBLIC_URL
+    return payload
+
+
+def detect_public_ip(timeout: float = 4.0) -> str | None:
+    endpoints = [
+        "https://api.ipify.org",
+        "https://ifconfig.me/ip",
+        "https://checkip.amazonaws.com",
+    ]
+    for url in endpoints:
+        try:
+            with urllib.request.urlopen(url, timeout=timeout) as response:
+                value = response.read().decode("utf-8", "ignore").strip()
+            if value:
+                return value
+        except Exception:
+            continue
+    return None
+
+
+def sanitize_jsonable(value):
+    if isinstance(value, dict):
+        return {str(key): sanitize_jsonable(val) for key, val in value.items()}
+    if isinstance(value, list):
+        return [sanitize_jsonable(item) for item in value]
+    if isinstance(value, tuple):
+        return [sanitize_jsonable(item) for item in value]
+    if isinstance(value, np.ndarray):
+        return [sanitize_jsonable(item) for item in value.tolist()]
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, Path):
+        return value.as_posix()
+    if hasattr(value, "item") and callable(getattr(value, "item")):
+        try:
+            return value.item()
+        except Exception:
+            pass
+    return value
+
+
+def json_body(payload) -> bytes:
+    return json.dumps(sanitize_jsonable(payload), ensure_ascii=False, default=str).encode("utf-8")
+
+
+def format_eta(seconds: float) -> str:
+    seconds = max(0, int(round(seconds)))
+    hours, rem = divmod(seconds, 3600)
+    minutes, secs = divmod(rem, 60)
+    if hours:
+        return f"{hours:02d}:{minutes:02d}:{secs:02d}"
+    return f"{minutes:02d}:{secs:02d}"
+
+
+def load_settings():
+    log_event("[load_settings] start")
+    if not SETTINGS_PATH.exists():
+        log_event("[load_settings] settings.json not found")
+        return
+    try:
+        data = json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
+    except Exception as exc:
+        log_event(f"[load_settings] error: {exc}")
+        return
+    with STATE_LOCK:
+        STATE.dataset_path = data.get("dataset_path", "")
+        STATE.settings = data.get("settings", {})
+        STATE.use_loader_path = bool(data.get("use_loader_path", False) or data.get("settings", {}).get("use_loader_path", False))
+        STATE.status = "Налаштування завантажено"
+        STATE.eta = ""
+        STATE.epoch_info = ""
+        STATE.metrics = None
+    log_event(f"[load_settings] ok dataset_path={STATE.dataset_path}")
+
+
+def save_settings(payload):
+    data = {
+        "dataset_path": payload.get("dataset_path", ""),
+        "settings": payload.get("settings", {}),
+        "use_loader_path": bool(payload.get("use_loader_path", False)),
+    }
+    SETTINGS_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    with STATE_LOCK:
+        STATE.dataset_path = data["dataset_path"]
+        STATE.settings = data["settings"]
+        STATE.use_loader_path = data["use_loader_path"]
+        STATE.status = "Налаштування збережено"
+    log_event(f"[save_settings] saved {SETTINGS_PATH}")
+    return state_dict()
+
+
+def samples_dir():
+    with STATE_LOCK:
+        base = Path(STATE.dataset_path) if STATE.dataset_path else None
+    if base is None:
+        return None
+    candidate = base / "SAMPLES"
+    return candidate if candidate.exists() and candidate.is_dir() else None
+
+
+def build_tree(root: Path):
+    image_exts = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"}
+
+    def count_images(path: Path) -> int:
+        total = 0
+        for child in path.rglob("*"):
+            if child.is_file() and child.suffix.lower() in image_exts:
+                total += 1
+        return total
+
+    def walk(path: Path):
+        node = {
+            "name": path.name,
+            "path": path.relative_to(root).as_posix(),
+            "type": "dir" if path.is_dir() else "file",
+            "children": [],
+            "count": count_images(path) if path.is_dir() else 0,
+        }
+        if path.is_dir():
+            for child in sorted(path.iterdir(), key=lambda p: (p.is_file(), p.name.lower())):
+                if child.is_dir():
+                    node["children"].append(walk(child))
+        return node
+
+    return [walk(child) for child in sorted(root.iterdir(), key=lambda p: (p.is_file(), p.name.lower())) if child.is_dir()]
+
+
+def list_images(relative_folder: str):
+    root = samples_dir()
+    if root is None:
+        return {"ok": False, "message": "Папку SAMPLES не знайдено."}
+    target = (root / relative_folder).resolve()
+    if root.resolve() not in target.parents and target != root.resolve():
+        return {"ok": False, "message": "Некоректний шлях."}
+    if not target.exists() or not target.is_dir():
+        return {"ok": False, "message": "Категорію не знайдено."}
+    images = []
+    for file in sorted(target.iterdir(), key=lambda p: p.name.lower()):
+        if file.suffix.lower() in {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"}:
+            images.append({
+                "name": file.name,
+                "path": file.relative_to(root).as_posix(),
+            })
+    return {"ok": True, "folder": relative_folder, "images": images}
+
+
+def model_dir():
+    with STATE_LOCK:
+        base = Path(STATE.dataset_path) if STATE.dataset_path else None
+    if base is None:
+        return None
+    return base
+
+
+def load_labels(root: Path):
+    labels_path = root / "Labels.txt"
+    if not labels_path.exists():
+        return []
+    return [line.strip() for line in labels_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def load_model_for_analysis(root: Path):
+    model_path = root / "model.keras"
+    if not model_path.exists():
+        return None, "Модель `model.keras` не знайдено."
+    try:
+        import tensorflow as tf
+        return tf.keras.models.load_model(model_path), None
+    except Exception as exc:
+        return None, f"Не вдалося завантажити модель: {exc}"
+
+
+def preprocess_image(path: Path, img_dim: int, colour: str):
+    img = Image.open(path).convert("RGB")
+    if colour != "RGB":
+        img = img.convert("L")
+        arr = np.array(img.resize((img_dim, img_dim)), dtype=np.float32)
+        arr = arr[..., np.newaxis]
+    else:
+        img = img.resize((img_dim, img_dim))
+        arr = np.array(img, dtype=np.float32)
+    arr = arr / 255.0
+    return np.expand_dims(arr, axis=0)
+
+
+def build_analysis_tree(labels: list[str], buckets: dict[str, list[dict]]):
+    tree = []
+    for label in labels:
+        imgs = buckets.get(label, [])
+        if imgs:
+            tree.append({
+                "name": label,
+                "path": label,
+                "type": "dir",
+                "count": len(imgs),
+                "children": [],
+            })
+    return tree
+
+
+def analyze_folder(relative_folder: str, config: dict):
+    root = samples_dir()
+    if root is None:
+        return {"ok": False, "message": "Папку SAMPLES не знайдено."}
+    target = (root / relative_folder).resolve()
+    if root.resolve() not in target.parents and target != root.resolve():
+        return {"ok": False, "message": "Некоректний шлях."}
+    if not target.exists() or not target.is_dir():
+        return {"ok": False, "message": "Категорію не знайдено."}
+
+    model, err = load_model_for_analysis(Path(STATE.dataset_path))
+    if err:
+        return {"ok": False, "message": err}
+    labels = load_labels(Path(STATE.dataset_path))
+    if not labels:
+        return {"ok": False, "message": "Не знайдено Labels.txt для категорій."}
+
+    img_dim = int(config.get("ImgDim", 100))
+    colour = str(config.get("Colour", "RGB"))
+    batch_size = max(1, int(config.get("BatchSize", 16)))
+    images = list_images(relative_folder).get("images", [])
+    if not images:
+        return {"ok": True, "folder": relative_folder, "tree": [], "images": [], "message": "Немає зображень для аналізу."}
+
+    buckets: dict[str, list[dict]] = {}
+    items = []
+    batch_files = []
+    batch_arrays = []
+    total = len(images)
+    for index, img_info in enumerate(images, start=1):
+        rel = img_info["path"]
+        file_path = (root / rel).resolve()
+        try:
+            batch_arrays.append(preprocess_image(file_path, img_dim, colour)[0])
+            batch_files.append((img_info, rel))
+        except Exception as exc:
+            label = "__error__"
+            score = 0.0
+            buckets.setdefault(label, []).append({
+                "name": img_info["name"],
+                "path": rel,
+                "score": score,
+                "predicted": label,
+            })
+            items.append((index, total, img_info["name"], label, score))
+            log_event(f"[analyze] error on {rel}: {exc}")
+            continue
+
+        if len(batch_arrays) >= batch_size or index == total:
+            try:
+                batch_input = np.stack(batch_arrays, axis=0)
+                preds = model.predict(batch_input, verbose=0)
+                for (batch_img, batch_rel), pred in zip(batch_files, preds):
+                    idx = int(np.argmax(pred))
+                    label = labels[idx] if 0 <= idx < len(labels) else f"class_{idx}"
+                    score = float(np.max(pred))
+                    buckets.setdefault(label, []).append({
+                        "name": batch_img["name"],
+                        "path": batch_rel,
+                        "score": score,
+                        "predicted": label,
+                    })
+                    items.append((items.__len__() + 1, total, batch_img["name"], label, score))
+                    log_event(f"[analyze] {batch_img['name']} -> {label} ({score:.3f})")
+            except Exception as exc:
+                for batch_img, batch_rel in batch_files:
+                    label = "__error__"
+                    score = 0.0
+                    buckets.setdefault(label, []).append({
+                        "name": batch_img["name"],
+                        "path": batch_rel,
+                        "score": score,
+                        "predicted": label,
+                    })
+                    items.append((items.__len__() + 1, total, batch_img["name"], label, score))
+                log_event(f"[analyze] batch error: {exc}")
+            finally:
+                batch_arrays = []
+                batch_files = []
+
+        with STATE_LOCK:
+            STATE.progress = f"Аналіз: {min(index, total)}/{total}"
+            STATE.progress_value = int((min(index, total) / total) * 100)
+            STATE.analysis = {
+                "ok": True,
+                "folder": relative_folder,
+                "message": "Аналіз триває...",
+                "predictions": buckets,
+                "tree": build_analysis_tree(labels, buckets),
+                "items": items,
+            }
+
+    return {
+        "ok": True,
+        "folder": relative_folder,
+        "message": "Аналіз завершено",
+        "predictions": buckets,
+        "tree": build_analysis_tree(labels, buckets),
+        "items": items,
+    }
+
+
+def predicted_images(label: str):
+    with STATE_LOCK:
+        analysis = STATE.analysis or {}
+    preds = analysis.get("predictions", {})
+    images = preds.get(label, [])
+    return {"ok": True, "label": label, "images": images, "count": len(images)}
+
+
+def select_dataset_folder():
+    try:
+        from tkinter import Tk, filedialog
+    except Exception as exc:
+        log_event(f"[select_dataset] tkinter error: {exc}")
+        return {"ok": False, "message": f"Tkinter недоступний: {exc}"}
+
+    root = Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+    folder = filedialog.askdirectory(title="Виберіть папку датасету")
+    root.destroy()
+    if not folder:
+        log_event("[select_dataset] cancelled")
+        return {"ok": False, "message": "Папку не вибрано."}
+    with STATE_LOCK:
+        STATE.dataset_path = folder
+        STATE.status = "Папку вибрано"
+    log_event(f"[select_dataset] selected={folder}")
+    return {"ok": True, "dataset_path": folder, "state": state_dict()}
+
+
+def start_training(config):
+    log_event(f"[start_training] request config={config}")
+    log_event("[start_training] api entered")
+    with STATE_LOCK:
+        if STATE.busy:
+            log_event("[start_training] rejected busy")
+            return {"ok": False, "message": "Навчання вже запущене."}
+        if not STATE.dataset_path:
+            log_event("[start_training] rejected no dataset_path")
+            return {"ok": False, "message": "Спочатку виберіть папку з датасетом."}
+        STATE.busy = True
+        STATE.status = "Запуск навчання..."
+        STATE.progress = ""
+        STATE.progress_value = 0
+        STATE.eta = ""
+        STATE.metrics = None
+        STATE.last_result = None
+        epoch_times: list[float] = []
+
+    def worker():
+        log_event(f"[worker] start dataset_path={STATE.dataset_path}")
+        try:
+            log_event("[worker] initializing training pipeline")
+            with STATE_LOCK:
+                STATE.progress = "Підготовка даних..."
+                STATE.progress_value = 10
+            def progress_cb(message: str, value: int | None = None, meta: dict | None = None):
+                eta_text = ""
+                metrics = None
+                if isinstance(meta, dict):
+                    raw_metrics = meta.get("metrics") or {}
+                    metrics = sanitize_jsonable(raw_metrics) if raw_metrics else None
+                    epoch_index = meta.get("epoch")
+                    epoch_total = meta.get("epochs")
+                    epoch_duration = meta.get("epoch_duration")
+                    if meta.get("phase") == "epoch_end" and epoch_duration is not None:
+                        duration = float(epoch_duration)
+                        epoch_times.append(duration)
+                        if len(epoch_times) > 10:
+                            del epoch_times[:-10]
+                        avg_epoch = sum(epoch_times) / len(epoch_times) if epoch_times else duration
+                        if epoch_total is None:
+                            epoch_total = len(epoch_times)
+                        if epoch_index is not None and epoch_total:
+                            remaining_epochs = max(0, int(epoch_total) - int(epoch_index))
+                            eta_text = f"ETA: {format_eta(avg_epoch * remaining_epochs)}"
+                    elif meta.get("phase") == "done" and epoch_times:
+                        eta_text = "ETA: 00:00"
+                with STATE_LOCK:
+                    STATE.progress = message
+                    if isinstance(meta, dict) and meta.get("phase") == "epoch_end" and meta.get("epoch") and meta.get("epochs"):
+                        completed = int(meta.get("epoch"))
+                        total = int(meta.get("epochs"))
+                        STATE.progress_value = int((completed / max(total, 1)) * 100)
+                    elif value is not None and (not isinstance(meta, dict) or meta.get("phase") in {"train", "done"}):
+                        STATE.progress_value = value
+                    STATE.eta = eta_text
+                    if isinstance(meta, dict):
+                        if meta.get("epoch") and meta.get("epochs"):
+                            STATE.epoch_info = f"Епоха {meta.get('epoch')}/{meta.get('epochs')}"
+                        elif meta.get("phase") == "done":
+                            STATE.epoch_info = "Готово"
+                    if metrics is not None:
+                        STATE.metrics = metrics
+                log_event(f"[progress] {message}")
+
+            result = train_model.train(STATE.dataset_path, config, progress_cb=progress_cb)
+            with STATE_LOCK:
+                STATE.last_result = result
+                STATE.status = "Навчання завершено"
+                STATE.progress = json.dumps(sanitize_jsonable(result), ensure_ascii=False)
+                STATE.progress_value = 100
+                STATE.eta = "Готово"
+                log_event(f"[worker] success result={result}")
+        except Exception as exc:
+            tb = traceback.format_exc()
+            with STATE_LOCK:
+                STATE.status = f"Помилка: {exc}"
+                STATE.progress = f"Помилка: {exc}"
+                STATE.progress_value = 0
+                STATE.eta = ""
+            log_event(f"[worker] error: {exc}")
+            log_event(tb)
+        finally:
+            with STATE_LOCK:
+                STATE.busy = False
+            log_event("[worker] finished")
+
+    threading.Thread(target=worker, daemon=True).start()
+    log_event("[start_training] thread started")
+    return {"ok": True, "message": "Навчання запущене у фоновому режимі."}
+
+
+def start_analysis(payload):
+    folder = payload.get("folder", "")
+    config = payload.get("config", {})
+    log_event(f"[start_analysis] request folder={folder} config={config}")
+    with STATE_LOCK:
+        if STATE.busy:
+            return {"ok": False, "message": "Зараз зайнято іншим процесом."}
+        if not STATE.dataset_path:
+            return {"ok": False, "message": "Спочатку виберіть папку з датасетом."}
+        STATE.busy = True
+        STATE.status = "Запуск аналізу..."
+        STATE.progress = "Підготовка аналізу..."
+        STATE.progress_value = 0
+
+    def worker():
+        try:
+            result = analyze_folder(folder, config)
+            with STATE_LOCK:
+                STATE.analysis = result if result.get("ok") else None
+                STATE.status = result.get("message", "Аналіз завершено")
+                STATE.progress = result.get("message", "")
+                STATE.progress_value = 100 if result.get("ok") else 0
+            log_event(f"[worker-analysis] result ok={result.get('ok')}")
+        except Exception as exc:
+            tb = traceback.format_exc()
+            with STATE_LOCK:
+                STATE.status = f"Помилка аналізу: {exc}"
+                STATE.progress = f"Помилка аналізу: {exc}"
+                STATE.progress_value = 0
+            log_event(f"[worker-analysis] error: {exc}")
+            log_event(tb)
+        finally:
+            with STATE_LOCK:
+                STATE.busy = False
+            log_event("[worker-analysis] finished")
+
+    threading.Thread(target=worker, daemon=True).start()
+    return {"ok": True, "message": "Аналіз запущено."}
+
+
+def clear_analysis():
+    with STATE_LOCK:
+        STATE.analysis = None
+        STATE.status = "Аналіз скинуто"
+        STATE.progress = ""
+        STATE.progress_value = 0
+    log_event("[clear_analysis] reset")
+    return {"ok": True, "state": state_dict()}
+
+
+def metric_reports():
+    with STATE_LOCK:
+        base = Path(STATE.dataset_path) if STATE.dataset_path else None
+    if base is None:
+        return {"ok": False, "message": "Папку моделі не вибрано."}
+    candidates = [
+        base / "metric_learning_analysis",
+        base / "feature_analysis",
+        base / "SAMPLES",
+    ]
+    files = []
+    for folder in candidates:
+        if not folder.exists() or not folder.is_dir():
+            continue
+        for file in sorted(folder.rglob("*.png")):
+            rel = file.relative_to(base).as_posix()
+            files.append({
+                "name": rel,
+                "url": "/api/file?path=" + rel,
+            })
+    return {"ok": True, "files": files}
+
+
+def chart_points(values):
+    points = []
+    for i, value in enumerate(values or [], start=1):
+        try:
+            points.append([i, float(value)])
+        except Exception:
+            continue
+    return points
+
+
+def delete_image(relative_path: str):
+    root = samples_dir()
+    if root is None:
+        return {"ok": False, "message": "Папку SAMPLES не знайдено."}
+    target = (root / relative_path).resolve()
+    root_resolved = root.resolve()
+    if target == root_resolved or root_resolved not in target.parents:
+        return {"ok": False, "message": "Некоректний шлях."}
+    if not target.exists() or not target.is_file():
+        return {"ok": False, "message": "Файл не знайдено."}
+    try:
+        target.unlink()
+    except Exception as exc:
+        return {"ok": False, "message": f"Не вдалося видалити файл: {exc}"}
+
+    with STATE_LOCK:
+        if STATE.analysis and STATE.analysis.get("predictions"):
+            preds = STATE.analysis["predictions"]
+            changed = False
+            for label, imgs in list(preds.items()):
+                filtered = [img for img in imgs if img.get("path") != relative_path]
+                if len(filtered) != len(imgs):
+                    preds[label] = filtered
+                    changed = True
+            if changed:
+                labels = load_labels(Path(STATE.dataset_path))
+                STATE.analysis["tree"] = build_analysis_tree(labels, preds)
+    log_event(f"[delete_image] deleted={relative_path}")
+    return {"ok": True, "message": "Картинку видалено.", "state": state_dict()}
+
+
+def import_remote_archive(data: bytes, archive_name: str = "upload.zip"):
+    if not data:
+        return {"ok": False, "message": "Порожній архів."}
+    target = (BASE_DIR / "Loader").resolve()
+    target.mkdir(parents=True, exist_ok=True)
+    temp_zip = target / archive_name
+    temp_zip.write_bytes(data)
+    try:
+        with zipfile.ZipFile(temp_zip, "r") as zf:
+            for member in zf.infolist():
+                member_path = Path(member.filename)
+                if member_path.is_absolute() or ".." in member_path.parts:
+                    continue
+                dest = (target / member.filename).resolve()
+                if target not in dest.parents and dest != target:
+                    continue
+                if member.is_dir():
+                    dest.mkdir(parents=True, exist_ok=True)
+                else:
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    with zf.open(member, "r") as src, open(dest, "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+    finally:
+        try:
+            temp_zip.unlink(missing_ok=True)
+        except Exception:
+            pass
+    with STATE_LOCK:
+        STATE.dataset_path = str(target)
+        STATE.use_loader_path = True
+        STATE.status = "Архів завантажено"
+        STATE.progress = f"Loader: {target.as_posix()}"
+    log_event(f"[remote-upload] extracted to {target}")
+    sample_listing = [p.name for p in list(target.iterdir())[:20]]
+    return {"ok": True, "message": "Архів завантажено і розпаковано.", "loader": target.as_posix(), "items": sample_listing, "state": state_dict()}
+
+
+def loader_info():
+    loader = (BASE_DIR / "Loader").resolve()
+    exists = loader.exists() and loader.is_dir()
+    def has_model_file(path: Path) -> bool:
+        model_names = {"model.keras", "best_model.keras", "model.h5", "best_model.h5"}
+        if not path.exists() or not path.is_dir():
+            return False
+        for child in path.rglob("*"):
+            if child.is_file() and child.name in model_names:
+                return True
+        return False
+
+    def walk(path: Path):
+        children = []
+        try:
+            entries = sorted(path.iterdir(), key=lambda p: (p.is_file(), p.name.lower()))
+        except Exception:
+            entries = []
+        for child in entries:
+            if child.is_file():
+                continue
+            node = {
+                "name": child.name,
+                "path": child.relative_to(loader).as_posix(),
+                "type": "dir",
+            }
+            node["children"] = []
+            node["count"] = sum(1 for item in child.rglob("*") if item.is_file())
+            node["has_model"] = has_model_file(child)
+            children.append(node)
+        return children
+
+    tree = walk(loader) if exists else []
+    has_model = has_model_file(loader)
+    return {"ok": True, "loader": loader.as_posix(), "exists": exists, "has_model": has_model, "tree": tree}
+
+
+def delete_loader_item(relative_path: str):
+    loader = (BASE_DIR / "Loader").resolve()
+    if not loader.exists() or not loader.is_dir():
+        return {"ok": False, "message": "Loader не знайдено."}
+    target = (loader / relative_path).resolve()
+    if target == loader or loader not in target.parents:
+        return {"ok": False, "message": "Некоректний шлях."}
+    if not target.exists():
+        return {"ok": False, "message": "Файл або папку не знайдено."}
+    try:
+        if target.is_dir():
+            shutil.rmtree(target)
+        else:
+            target.unlink()
+    except Exception as exc:
+        return {"ok": False, "message": f"Не вдалося видалити: {exc}"}
+    with STATE_LOCK:
+        if Path(STATE.dataset_path).resolve() == target:
+            STATE.dataset_path = str(loader)
+        STATE.status = "Елемент Loader видалено"
+    log_event(f"[loader] deleted {relative_path}")
+    return {"ok": True, "message": "Елемент видалено.", "state": state_dict(), "loader": loader_info()}
+
+
+def clear_loader():
+    loader = (BASE_DIR / "Loader").resolve()
+    if not loader.exists():
+        return {"ok": True, "message": "Loader вже порожній.", "state": state_dict()}
+    for child in sorted(loader.iterdir(), key=lambda p: len(p.parts), reverse=True):
+        try:
+            if child.is_dir():
+                shutil.rmtree(child)
+            else:
+                child.unlink()
+        except Exception:
+            pass
+    try:
+        loader.rmdir()
+    except Exception:
+        pass
+    with STATE_LOCK:
+        if Path(STATE.dataset_path).resolve() == loader:
+            STATE.dataset_path = ""
+        STATE.use_loader_path = False
+        STATE.status = "Loader очищено"
+    log_event(f"[loader] cleared {loader}")
+    return {"ok": True, "message": "Loader очищено.", "state": state_dict()}
+
+
+def export_loader():
+    loader = (BASE_DIR / "Loader").resolve()
+    if not loader.exists() or not loader.is_dir():
+        return {"ok": False, "message": "Loader не знайдено."}
+    archive = BASE_DIR / "Loader_export.zip"
+    if archive.exists():
+        try:
+            archive.unlink()
+        except Exception:
+            pass
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for path in loader.rglob("*"):
+            if path.is_file():
+                zf.write(path, path.relative_to(loader).as_posix())
+    return {"ok": True, "message": "Loader упаковано в ZIP.", "archive": archive.as_posix(), "state": state_dict()}
+
+
+def loader_export_path():
+    archive = BASE_DIR / "Loader_export.zip"
+    if not archive.exists():
+        res = export_loader()
+        if not res.get("ok"):
+            return None, res.get("message", "Не вдалося створити архів.")
+    return archive, None
+
+
+def read_log():
+    if not LOG_PATH.exists():
+        return ""
+    return LOG_PATH.read_text(encoding="utf-8", errors="replace")
+
+
+def safe_sample_path(relative_path: str):
+    root = samples_dir()
+    if root is None:
+        return None
+    target = (root / relative_path).resolve()
+    root_resolved = root.resolve()
+    if target != root_resolved and root_resolved not in target.parents:
+        return None
+    return target if target.exists() and target.is_file() else None
+
+
+def safe_dataset_file(relative_path: str):
+    with STATE_LOCK:
+        base = Path(STATE.dataset_path) if STATE.dataset_path else None
+    if base is None:
+        return None
+    target = (base / relative_path).resolve()
+    root_resolved = base.resolve()
+    if target != root_resolved and root_resolved not in target.parents:
+        return None
+    return target if target.exists() and target.is_file() else None
+
+
+def stream_log(handler):
+    handler.send_response(200)
+    handler.send_header("Content-Type", "text/event-stream; charset=utf-8")
+    handler.send_header("Cache-Control", "no-cache")
+    handler.send_header("Connection", "keep-alive")
+    handler.end_headers()
+
+    sent = 0
+    try:
+        while True:
+            with LOG_CONDITION:
+                LOG_CONDITION.wait(timeout=1.0)
+                new_lines = LOG_BUFFER[sent:]
+                sent = len(LOG_BUFFER)
+            for line in new_lines:
+                payload = json.dumps({"text": line}, ensure_ascii=False)
+                handler.wfile.write(f"data: {payload}\n\n".encode("utf-8"))
+            handler.wfile.flush()
+    except Exception:
+        return
+
+
+class Handler(BaseHTTPRequestHandler):
+    def _send(self, status=200, content_type="application/json; charset=utf-8", body=b""):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        if parsed.path == "/":
+            body = INDEX_PATH.read_bytes()
+            self._send(200, "text/html; charset=utf-8", body)
+            return
+        if parsed.path == "/console":
+            self._send(200, "text/html; charset=utf-8", CONSOLE_HTML.encode("utf-8"))
+            return
+        if parsed.path == "/api/state":
+            body = json_body(state_dict())
+            self._send(body=body)
+            return
+        if parsed.path == "/api/log":
+            body = json_body({"ok": True, "log": read_log()})
+            self._send(body=body)
+            return
+        if parsed.path == "/api/tree":
+            root = samples_dir()
+            if root is None:
+                self._send(body=json_body({"ok": False, "message": "Папку SAMPLES не знайдено."}))
+                return
+            body = json_body({"ok": True, "tree": build_tree(root)})
+            self._send(body=body)
+            return
+        if parsed.path == "/api/images":
+            qs = parse_qs(parsed.query)
+            folder = qs.get("folder", [""])[0]
+            body = json_body(list_images(folder))
+            self._send(body=body)
+            return
+        if parsed.path == "/api/analysis/images":
+            qs = parse_qs(parsed.query)
+            label = qs.get("label", [""])[0]
+            body = json_body(predicted_images(label))
+            self._send(body=body)
+            return
+        if parsed.path == "/api/analysis/result":
+            with STATE_LOCK:
+                analysis = STATE.analysis or {}
+            body = json_body({"ok": bool(analysis), "analysis": analysis})
+            self._send(body=body)
+            return
+        if parsed.path == "/api/sample":
+            qs = parse_qs(parsed.query)
+            rel = qs.get("path", [""])[0]
+            sample = safe_sample_path(rel)
+            if sample is None:
+                self._send(404, "text/plain; charset=utf-8", b"Not found")
+                return
+            data = sample.read_bytes()
+            ctype = mimetypes.guess_type(sample.name)[0] or "application/octet-stream"
+            self._send(200, ctype, data)
+            return
+        if parsed.path == "/api/file":
+            qs = parse_qs(parsed.query)
+            rel = qs.get("path", [""])[0]
+            sample = safe_dataset_file(rel)
+            if sample is None:
+                self._send(404, "text/plain; charset=utf-8", b"Not found")
+                return
+            data = sample.read_bytes()
+            ctype = mimetypes.guess_type(sample.name)[0] or "application/octet-stream"
+            self._send(200, ctype, data)
+            return
+        if parsed.path == "/api/loader/info":
+            body = json_body(loader_info())
+            self._send(body=body)
+            return
+        if parsed.path == "/api/loader/download":
+            archive, err = loader_export_path()
+            if archive is None:
+                self._send(404, "text/plain; charset=utf-8", err.encode("utf-8"))
+                return
+            data = archive.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Disposition", 'attachment; filename="Loader_export.zip"')
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if parsed.path == "/api/stream":
+            stream_log(self)
+            return
+        self._send(404, "text/plain; charset=utf-8", b"Not found")
+
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        length = int(self.headers.get("Content-Length", "0"))
+        if parsed.path == "/api/upload-archive":
+            data = self.rfile.read(length) if length else b""
+            archive_name = self.headers.get("X-Archive-Name", "upload.zip")
+            body = json_body(import_remote_archive(data, archive_name))
+            self._send(body=body)
+            return
+
+        raw = self.rfile.read(length).decode("utf-8") if length else ""
+        payload = json.loads(raw or "{}")
+
+        if parsed.path == "/api/save":
+            body = json_body({"ok": True, "state": save_settings(payload)})
+            self._send(body=body)
+            return
+        if parsed.path == "/api/select":
+            body = json_body(select_dataset_folder())
+            self._send(body=body)
+            return
+        if parsed.path == "/api/start":
+            body = json_body(start_training(payload))
+            self._send(body=body)
+            return
+        if parsed.path == "/api/analyze":
+            body = json_body(start_analysis(payload))
+            self._send(body=body)
+            return
+        if parsed.path == "/api/analysis/clean":
+            body = json_body(clear_analysis())
+            self._send(body=body)
+            return
+        if parsed.path == "/api/metric/reports":
+            body = json_body(metric_reports())
+            self._send(body=body)
+            return
+        if parsed.path == "/api/delete-image":
+            body = json_body(delete_image(payload.get("path", "")))
+            self._send(body=body)
+            return
+        if parsed.path == "/api/loader/clear":
+            body = json_body(clear_loader())
+            self._send(body=body)
+            return
+        if parsed.path == "/api/loader/export":
+            body = json_body(export_loader())
+            self._send(body=body)
+            return
+        if parsed.path == "/api/loader/delete":
+            body = json_body(delete_loader_item(payload.get("path", "")))
+            self._send(body=body)
+            return
+        self._send(404, "text/plain; charset=utf-8", b"Not found")
+
+    def log_message(self, format, *args):
+        return
+
+
+def main():
+    global SERVER, LOCAL_URL, LAN_URL, PUBLIC_URL
+    sys.stdout = ConsoleStream()
+    sys.stderr = ConsoleStream("[stderr] ")
+    log_event(f"[main] start cwd={Path.cwd()} argv={sys.argv}")
+    load_settings()
+    SERVER = ThreadingHTTPServer((SERVER_HOST, SERVER_PORT), Handler)
+    local_ip = "127.0.0.1"
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))
+            local_ip = s.getsockname()[0]
+    except Exception:
+        pass
+    LOCAL_URL = f"http://127.0.0.1:{SERVER_PORT}/"
+    LAN_URL = f"http://{local_ip}:{SERVER_PORT}/"
+    public_ip = detect_public_ip()
+    PUBLIC_URL = f"http://{public_ip}:{EXTERNAL_PORT}/" if public_ip else ""
+    log_event(f"[main] server listen={SERVER_HOST}:{SERVER_PORT}")
+    log_event(f"[main] local={LOCAL_URL}")
+    log_event(f"[main] lan={LAN_URL}")
+    if PUBLIC_URL:
+        log_event(f"[main] public={PUBLIC_URL}")
+    else:
+        log_event("[main] public ip unavailable")
+
+    webbrowser.open(LOCAL_URL, new=1, autoraise=True)
+    print(f"Open: {LOCAL_URL}")
+    print(f"LAN: {LAN_URL}")
+    if PUBLIC_URL:
+        print(f"PUBLIC: {PUBLIC_URL}")
+    try:
+        SERVER.serve_forever()
+    except KeyboardInterrupt:
+        log_event("[main] keyboard interrupt")
+    finally:
+        SERVER.server_close()
+
+
+if __name__ == "__main__":
+    main()

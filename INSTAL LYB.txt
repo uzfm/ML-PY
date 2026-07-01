@@ -1,0 +1,29 @@
+//ПІСЛЯ ВСТАНОВЛЕННЯ  МОЖЛИВО ПОТРІБНО ДОБАВИТИ ШЛЯХ ... ПІДГЛЯНУТИ ДЕ ВСТАНОВЛЕНО PYTHON
+setx PATH "%PATH%;C:\Users\UZFM\AppData\Local\Programs\Python\Python311\Scripts"
+
+
+Установка PyQt:
+https://build-system.fman.io/qt-designer-download
+https://habr.com/ru/companies/skillfactory/articles/599599/
+1---------------
+pip install pyqt6
+# и на будущее
+pip install pyqt-tools
+2====================
+pip install opencv-python
+3====================
+pip install numpy
+4=======================
+pip install tensorflow
+5====================
+pip install scikit-learn
+6==================
+pip install pillow
++++++ USB HID +++++++++++++++
+pip install pywinusb         - для Windows
+
+
+Opencv Snippets v1.2.2
+//// ДЛЯ ІНСТАЛЯЦІЇ ПРОГРАМИ INSTAL ПОТРІБНО ВСТАНОВИТИ інсталер і добавити шлях в систему
+pip uninstall
+setx PATH "C:\Users\HP 850 G6\AppData\Local\Packages\PythonSoftwareFoundation.Python.3.11_qbz5n2kfra8p0\LocalCache\local-packages\Python311\Scripts"

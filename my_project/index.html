@@ -1,0 +1,1351 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ML Trainer</title>
+  <style>
+    :root { --bg:#0e1117; --panel:#161b22; --text:#e6edf3; --muted:#8b949e; --accent:#4cc9f0; --accent2:#7c3aed; --ok:#22c55e; --bad:#ef4444; }
+    html, body { width:100%; height:100%; }
+    body { margin:0; font-family: Segoe UI, Arial, sans-serif; background: radial-gradient(circle at top, #182033, #0b0f14 60%); color:var(--text); overflow:hidden; }
+    .wrap { width:100vw; height:100vh; box-sizing:border-box; padding:12px 16px 16px; display:flex; flex-direction:column; gap:10px; }
+    .grid { flex:1; display:grid; grid-template-columns: 300px minmax(0, 1fr); gap:16px; min-height:0; }
+    .card { background:rgba(22,27,34,.94); border:1px solid rgba(255,255,255,.08); border-radius:18px; padding:18px; box-shadow:0 20px 60px rgba(0,0,0,.35); min-height:0; overflow:auto; }
+    h1,h2 { margin:0 0 12px; }
+    label { display:block; font-size:13px; color:var(--muted); margin:12px 0 6px; }
+    input, select, button { width:100%; box-sizing:border-box; border-radius:12px; border:1px solid rgba(255,255,255,.12); background:#0f141b; color:var(--text); padding:12px; }
+    button { cursor:pointer; font-weight:600; }
+    button.primary { background:linear-gradient(135deg,var(--accent),var(--accent2)); border:none; color:#07111b; }
+    button.secondary { margin-top:8px; }
+    .status { padding:12px; background:#0f141b; border-radius:12px; min-height:48px; white-space:pre-wrap; }
+    .monitor-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-top:12px; }
+    .monitor { padding:10px 12px; border-radius:12px; background:#05070a; border:1px solid rgba(255,255,255,.08); }
+    .monitor .label { color:var(--muted); font-size:12px; margin-bottom:4px; }
+    .monitor .value { font-size:18px; font-weight:700; color:#fff; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .progress-shell { height:14px; background:#0f141b; border-radius:999px; overflow:hidden; border:1px solid rgba(255,255,255,.08); }
+    .progress-bar { height:100%; width:0%; background:linear-gradient(90deg, var(--accent), var(--accent2)); transition: width .25s ease; }
+    .progress-indeterminate { width:35% !important; animation: indeterminate 1.2s infinite ease-in-out; transform-origin:left; }
+    @keyframes indeterminate { 0% { transform: translateX(-110%); } 100% { transform: translateX(320%); } }
+    .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .small { color:var(--muted); font-size:13px; }
+    .link-bar {
+      display:flex;
+      gap:8px;
+      flex-wrap:wrap;
+      align-items:center;
+      margin-top:8px;
+      padding:10px;
+      background:#0f141b;
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:12px;
+    }
+    .link-box {
+      flex:1;
+      min-width:260px;
+      padding:10px 12px;
+      border-radius:10px;
+      background:#05070a;
+      border:1px solid rgba(255,255,255,.08);
+      font-family:Consolas, Menlo, monospace;
+      font-size:12px;
+      white-space:nowrap;
+      overflow:auto;
+    }
+    .link-stack { display:grid; gap:8px; }
+    .pill { display:inline-block; padding:4px 10px; border-radius:999px; background:rgba(76,201,240,.15); color:var(--accent); font-size:12px; }
+    .tabs {
+      position: sticky;
+      top: -2px;
+      z-index: 30;
+      display:flex;
+      gap:8px;
+      margin:0 0 12px 0;
+      padding:10px;
+      background:rgba(22,27,34,.98);
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:14px;
+      backdrop-filter: blur(10px);
+    }
+    .tab { flex:1; }
+    .panel { display:none; min-height:0; overflow:auto; max-height:calc(100vh - 150px); padding-right:6px; padding-top:4px; }
+    .panel.active { display:block; }
+    .chart-grid {
+      display:grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap:16px;
+    }
+    .chart-box {
+      min-height:220px;
+      background:#05070a;
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:14px;
+      padding:14px;
+    }
+    .metric-gallery { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:16px; }
+    .metric-card { background:#05070a; border:1px solid rgba(255,255,255,.08); border-radius:14px; padding:12px; }
+    .metric-card img { width:100%; height:auto; display:block; border-radius:10px; }
+    .priority-grid { display:grid; gap:14px; }
+    .prio { border:1px solid rgba(255,255,255,.08); border-radius:14px; padding:12px; background:rgba(5,7,10,.72); }
+    .prio h3 { margin:0 0 10px; font-size:16px; color:#ffffff; }
+    .prio-grid { display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap:8px; }
+    .prio-grid .full { grid-column: 1 / -1; }
+    .prio-grid label { margin-top:0; font-size:12px; }
+    .prio-grid input, .prio-grid select { padding:9px 10px; }
+    .console-box { height:calc(100vh - 260px); overflow:auto; background:#05070a; border:1px solid rgba(255,255,255,.08); border-radius:12px; padding:12px; font-family:Consolas, Menlo, monospace; white-space:pre-wrap; line-height:1.35; }
+    .tree { height:calc(100vh - 340px); overflow:auto; background:#05070a; border:1px solid rgba(255,255,255,.08); border-radius:12px; padding:12px; }
+    .tree ul { list-style:none; margin:0; padding-left:18px; }
+    .tree li { margin:4px 0; }
+    .tree button { width:auto; padding:10px 14px; border-radius:8px; font-size:32px; line-height:1.1; }
+    .mosaic { display:grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap:12px; }
+    .tile { background:#05070a; border:1px solid rgba(255,255,255,.08); border-radius:12px; overflow:hidden; cursor:pointer; position:relative; }
+    .tile.selected { outline:3px solid var(--accent); box-shadow:0 0 0 2px rgba(76,201,240,.15); }
+    .tile img { width:100%; height:150px; object-fit:cover; display:block; }
+    .analysis-layout { display:grid; grid-template-columns: 320px minmax(0, 1fr); gap:16px; height:calc(100vh - 250px); }
+    .analysis-sidebar { min-width:0; }
+    .analysis-main { min-width:0; overflow:auto; }
+    .mosaic { padding-right:8px; }
+    .analysis-toolbar {
+      display:grid;
+      grid-template-columns: 1fr auto auto;
+      gap:10px;
+      align-items:end;
+      margin-bottom:12px;
+    }
+    .analysis-toolbar select { min-width:0; }
+    .analysis-mode { display:flex; gap:8px; margin: 0 0 12px; flex-wrap:wrap; }
+    .analysis-mode button { width:auto; padding:10px 14px; }
+    .analysis-title {
+      color:#ffffff;
+      font-size:30px;
+      font-weight:800;
+      line-height:1.2;
+      letter-spacing:.02em;
+      text-shadow:0 2px 12px rgba(0,0,0,.55);
+      margin:0;
+      white-space:nowrap;
+      overflow:hidden;
+      text-overflow:ellipsis;
+    }
+    @media (max-width: 900px){ .grid{ grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap" style="position:relative;">
+    <div style="position:absolute; top:16px; right:16px; display:flex; gap:8px; align-items:center; z-index:20;">
+      <button id="helpBtn" class="secondary" onclick="toggleHelp()" style="width:auto; padding:8px 12px; font-size:12px; border-radius:999px;">Help</button>
+    </div>
+    <h1>ML Trainer</h1>
+    <div class="grid">
+      <div class="card">
+        <h2>Налаштування</h2>
+        <label>Шлях на сервері</label>
+        <div class="row">
+          <input id="dataset" placeholder="Напр. D:\\Models\\MyModel" />
+          <button id="chooseBtn" class="secondary" onclick="chooseDataset()">Локально</button>
+        </div>
+        <input id="datasetPicker" type="file" webkitdirectory directory multiple hidden />
+        <div class="small" style="margin-top:8px;">Для віддаленого входу просто впишіть шлях на сервері вручну і натисніть `Зберегти`. Кнопка `Локально` відкриває діалог тільки на серверному ПК.</div>
+        <button id="saveBtn" class="secondary" style="margin-top:14px" onclick="saveSettings()">Зберегти</button>
+      </div>
+      <div class="card">
+        <div class="tabs">
+          <button class="tab" id="tabTrain" onclick="showPanel('training')">Training</button>
+          <button class="tab" id="tabAnalysis" onclick="showPanel('analysis')">Analysis</button>
+          <button class="tab" id="tabLinks" onclick="showPanel('links')">Links</button>
+          <button class="tab" id="tabCharts" onclick="showPanel('charts')">Графіки</button>
+          <button class="tab" id="tabConsole" onclick="showPanel('console')">Console</button>
+        </div>
+        <div id="panelTraining" class="panel active">
+          <h2>Статус</h2>
+          <div class="priority-grid" style="margin-bottom:12px; grid-template-columns:repeat(2, minmax(0, 1fr))">
+            <div class="prio">
+              <h3>Дії навчання</h3>
+              <button id="trainBtn" class="primary" onclick="startTraining()">Навчання</button>
+            </div>
+            <div class="prio">
+              <h3>Пріоритет 1. База</h3>
+              <div class="prio-grid">
+                <div><label style="margin-top:0">Epochs</label><input id="epochs" type="number" value="5" /></div>
+                <div><label style="margin-top:0">BatchSize</label><input id="batchSize" type="number" value="32" /></div>
+                <div><label style="margin-top:0">ImgDim</label><input id="imgDim" type="number" value="100" /></div>
+                <div><label style="margin-top:0">ValidSplit</label><input id="validSplit" type="text" value="0.1" /></div>
+                <div><label style="margin-top:0">Colour</label><select id="colour"><option>RGB</option><option>GRAY</option></select></div>
+                <div><label style="margin-top:0">ChooseModeMl</label><select id="mode"><option>ResNet50</option><option>ModelInst1</option><option>ModelInst</option></select></div>
+                <div class="full"><label style="margin-top:0">Device</label><input id="device" type="text" value="C2S10" /></div>
+              </div>
+            </div>
+            <div class="prio">
+              <h3>Пріоритет 2. Регуляризація</h3>
+              <div class="prio-grid">
+                <div><label style="margin-top:0">LearningRate</label><input id="learningRate" type="text" value="0.0005" /></div>
+                <div><label style="margin-top:0">WeightDecay</label><input id="weightDecay" type="text" value="0.01" /></div>
+                <div><label style="margin-top:0">Dropout1</label><input id="dropout1" type="text" value="0.4" /></div>
+                <div><label style="margin-top:0">Dropout2</label><input id="dropout2" type="text" value="0.6" /></div>
+                <div><label style="margin-top:0">Dropout3</label><input id="dropout3" type="text" value="0.7" /></div>
+                <div><label style="margin-top:0">L2</label><input id="l2" type="text" value="0.01" /></div>
+              </div>
+            </div>
+            <div class="prio">
+              <h3>Пріоритет 3. Контроль</h3>
+              <div class="prio-grid">
+                <div><label style="margin-top:0">MonitorMetric</label><input id="monitorMetric" type="text" value="val_loss" /></div>
+                <div><label style="margin-top:0">EarlyPatience</label><input id="earlyPatience" type="number" value="10" /></div>
+                <div><label style="margin-top:0">ReducePatience</label><input id="reducePatience" type="number" value="5" /></div>
+                <div><label style="margin-top:0">ReduceFactor</label><input id="reduceFactor" type="text" value="0.5" /></div>
+                <div><label style="margin-top:0">SaveBestOnly</label><select id="saveBestOnly"><option>True</option><option>False</option></select></div>
+                <div><label style="margin-top:0">RestoreBestWeights</label><select id="restoreBestWeights"><option>True</option><option>False</option></select></div>
+              </div>
+            </div>
+            <div class="prio">
+              <h3>Пріоритет 4. Великі дані</h3>
+              <div class="prio-grid">
+                <div><label style="margin-top:0">UseEfficientLoader</label><select id="useEfficientLoader"><option>True</option><option>False</option></select></div>
+                <div><label style="margin-top:0">MaxBatchSize</label><input id="maxBatchSize" type="number" value="64" /></div>
+                <div><label style="margin-top:0">MaxImagesPerClass</label><input id="maxImagesPerClass" type="number" value="0" /></div>
+                <div><label style="margin-top:0">EfficientMinTotal</label><input id="efficientMinTotal" type="number" value="10000" /></div>
+                <div><label style="margin-top:0">EfficientMinClass</label><input id="efficientMinClass" type="number" value="1000" /></div>
+                <div><label style="margin-top:0">AutoBatchThreshold</label><input id="autoBatchThreshold" type="number" value="15000" /></div>
+              </div>
+            </div>
+            <div class="prio">
+              <h3>Пріоритет 5. Metric Learning</h3>
+              <div class="prio-grid">
+                <div><label style="margin-top:0">UseMetricLearning</label><select id="useMetricLearning"><option>False</option><option>True</option></select></div>
+                <div><label style="margin-top:0">MetricType</label><input id="metricType" type="text" value="triplet" /></div>
+                <div><label style="margin-top:0">EmbeddingDim</label><input id="embeddingDim" type="number" value="128" /></div>
+                <div><label style="margin-top:0">TripletMargin</label><input id="tripletMargin" type="text" value="0.5" /></div>
+                <div><label style="margin-top:0">CenterAlpha</label><input id="centerAlpha" type="text" value="0.5" /></div>
+                <div><label style="margin-top:0">CenterFactor</label><input id="centerFactor" type="text" value="0.003" /></div>
+              </div>
+            </div>
+            <div></div>
+          </div>
+          <div class="pill" id="statusPill">Готово</div>
+          <div style="height:12px"></div>
+          <div class="progress-shell"><div class="progress-bar" id="progressBar"></div></div>
+          <div style="height:10px"></div>
+          <div class="status" id="status">Очікування...</div>
+          <div class="monitor-grid">
+            <div class="monitor"><div class="label">ETA</div><div class="value" id="etaValue">--:--</div></div>
+            <div class="monitor"><div class="label">Епоха</div><div class="value" id="epochValue">-</div></div>
+            <div class="monitor"><div class="label">Progress %</div><div class="value" id="percentValue">0%</div></div>
+            <div class="monitor"><div class="label">Loss</div><div class="value" id="lossValue">-</div></div>
+            <div class="monitor"><div class="label">Accuracy</div><div class="value" id="accValue">-</div></div>
+            <div class="monitor"><div class="label">Val Loss</div><div class="value" id="valLossValue">-</div></div>
+            <div class="monitor"><div class="label">Val Acc</div><div class="value" id="valAccValue">-</div></div>
+          </div>
+        </div>
+        <div id="panelAnalysis" class="panel">
+          <h2>Аналіз</h2>
+        <div class="small">Категорії з папки `SAMPLES`. Клік по папці показує всі картинки мозаїкою.</div>
+          <div style="height:12px"></div>
+          <div class="analysis-toolbar">
+            <div>
+              <label style="margin-top:0">Категорія для аналізу</label>
+              <select id="analysisFolder"></select>
+            </div>
+            <button class="primary" id="analysisRunBtn" onclick="runAnalysis()">Аналіз</button>
+            <button class="secondary" id="analysisCleanBtn" onclick="cleanAnalysis()">Клін</button>
+            <button class="secondary" id="analysisDeleteBtn" onclick="deleteSelectedImage()">Видалити IMG</button>
+          </div>
+          <div class="analysis-mode">
+            <button class="secondary" id="treeSourceBtn" onclick="showAnalysisSource()">Дерево папок</button>
+            <button class="secondary" id="treeResultBtn" onclick="showAnalysisResult()">Дерево типів</button>
+          </div>
+          <div class="analysis-layout">
+            <div class="analysis-sidebar">
+              <div class="tree" id="treeView">Завантаження дерева...</div>
+            </div>
+            <div class="analysis-main">
+              <div class="analysis-title" id="analysisTitle">Оберіть категорію</div>
+              <div style="height:10px"></div>
+              <div class="mosaic" id="mosaicView"></div>
+            </div>
+          </div>
+        </div>
+        <div id="panelLinks" class="panel">
+          <h2>Links</h2>
+          <div class="small">Локальні та зовнішні адреси доступу до програми.</div>
+          <div style="height:12px"></div>
+          <div class="link-bar">
+            <div class="link-stack" style="min-width:0; flex:1;">
+              <div class="small">Поточний LAN-лінк (8000)</div>
+              <div id="lanLink" class="link-box">Завантаження...</div>
+              <div class="small">Поточний Public-лінк (400)</div>
+              <div id="publicLink" class="link-box">Завантаження...</div>
+              <div style="height:4px"></div>
+              <div class="small">Remote upload ZIP у `Loader` поруч із програмою на сервері</div>
+              <input id="remoteZip" type="file" accept=".zip" style="padding:10px; background:#05070a;" />
+              <div style="height:8px"></div>
+              <div class="progress-shell"><div class="progress-bar" id="uploadProgressBar"></div></div>
+              <div class="small" id="uploadProgressText" style="margin-top:6px;">Готово до завантаження</div>
+              <div style="height:10px"></div>
+              <div class="small">Loader tree</div>
+              <div id="loaderTree" class="tree" style="height:320px;">Перевірка...</div>
+              <div style="height:10px"></div>
+              <div class="small">Вибрана модель / шлях</div>
+              <div id="loaderSelected" class="link-box">Нічого не вибрано</div>
+            </div>
+            <div style="display:grid; gap:8px;">
+              <button id="copyLinkBtn" class="secondary" onclick="copyLanLink()" style="width:auto; padding:8px 12px; font-size:12px; border-radius:999px;">Copy LAN</button>
+              <button id="copyPublicBtn" class="secondary" onclick="copyPublicLink()" style="width:auto; padding:8px 12px; font-size:12px; border-radius:999px;">Copy Public</button>
+              <button id="uploadZipBtn" class="secondary" onclick="uploadRemoteZip()" style="width:auto; padding:8px 12px; font-size:12px; border-radius:999px;">Upload ZIP</button>
+              <button id="exportLoaderBtn" class="secondary" onclick="exportLoaderZip()" style="width:auto; padding:8px 12px; font-size:12px; border-radius:999px;">Вигрузити модель</button>
+              <button id="clearLoaderBtn" class="secondary" onclick="clearLoader()" style="width:auto; padding:8px 12px; font-size:12px; border-radius:999px;">Очистити Loader</button>
+              <button id="deleteLoaderBtn" class="secondary" onclick="deleteSelectedLoaderItem()" style="width:auto; padding:8px 12px; font-size:12px; border-radius:999px;">Видалити вибране</button>
+            </div>
+          </div>
+        </div>
+        <div id="panelCharts" class="panel">
+          <h2>Графіки</h2>
+          <div class="small">Поки що тут підготовлено місце для графіків навчання та аналізу.</div>
+          <div style="height:12px"></div>
+          <div class="chart-grid">
+            <div class="chart-box"><canvas id="chartLoss" width="520" height="260"></canvas></div>
+            <div class="chart-box"><canvas id="chartAccuracy" width="520" height="260"></canvas></div>
+            <div class="chart-box"><canvas id="chartAnalysis" width="520" height="260"></canvas></div>
+          </div>
+          <div style="height:16px"></div>
+          <div class="small">Звіти Metric Learning</div>
+          <div style="height:10px"></div>
+          <div class="metric-gallery" id="metricGallery">Завантаження звітів...</div>
+        </div>
+        <div id="panelConsole" class="panel">
+          <h2>Console</h2>
+          <div class="small">Живий потік Python-консолі</div>
+          <div id="consoleView" class="console-box">Console очікує старту...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="helpOverlay" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.72); z-index:1000; padding:24px; box-sizing:border-box; overflow:auto;">
+    <div style="max-width:1100px; margin:0 auto; background:#0f141b; border:1px solid rgba(255,255,255,.12); border-radius:18px; padding:20px 22px; box-shadow:0 24px 80px rgba(0,0,0,.55);">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:12px;">
+        <div>
+          <h2 style="margin:0 0 6px;">Довідка по параметрах</h2>
+          <div class="small">Коротко і по суті, але з поясненням кожного поля.</div>
+        </div>
+        <button class="secondary" onclick="toggleHelp()" style="width:auto; padding:8px 14px;">Закрити</button>
+      </div>
+      <div style="height:16px"></div>
+      <div class="priority-grid" style="grid-template-columns:repeat(2, minmax(0, 1fr));">
+        <div class="prio">
+          <h3>Папка датасету</h3>
+          <div class="small">Оберіть кореневу папку моделі. Саме звідси програма бере `SAMPLES`, `model.keras`, `settings.json` та звіти.</div>
+          <div class="small" style="margin-top:8px;">Як користуватись: натисніть <b>Вибрати</b>, вкажіть папку з проектом, потім натисніть <b>Зберегти</b>.</div>
+        </div>
+        <div class="prio">
+          <h3>Epochs</h3>
+          <div class="small">Кількість проходів по всьому датасету. Більше епох дає кращу підгонку, але збільшує час навчання.</div>
+          <div class="small" style="margin-top:8px;">Рекомендація: 5-20 для старту, 20+ якщо датасет складний.</div>
+        </div>
+        <div class="prio">
+          <h3>BatchSize</h3>
+          <div class="small">Скільки зображень обробляється за один крок оптимізації. Великий batch швидший, але потребує більше RAM/VRAM.</div>
+          <div class="small" style="margin-top:8px;">Рекомендація: 8-32 для початку, 64 лише якщо вистачає пам’яті.</div>
+        </div>
+        <div class="prio">
+          <h3>ImgDim</h3>
+          <div class="small">Розмір картинки на вході моделі. Менший розмір пришвидшує навчання, але може втратити дрібні деталі.</div>
+          <div class="small" style="margin-top:8px;">Рекомендація: 64, 96 або 128. Для якісних фото можна 160+.</div>
+        </div>
+        <div class="prio">
+          <h3>ValidSplit</h3>
+          <div class="small">Частка даних, що відкладеться на валідацію. Це потрібно, щоб бачити якість моделі на невидимих прикладах.</div>
+          <div class="small" style="margin-top:8px;">Рекомендація: 0.1 або 0.2. Якщо датасет малий, не ставте занадто багато.</div>
+        </div>
+        <div class="prio">
+          <h3>Colour</h3>
+          <div class="small">RGB використовує кольорові канали. GRAY переводить у сіре зображення і спрощує вхід.</div>
+          <div class="small" style="margin-top:8px;">Рекомендація: RGB для більшості задач, GRAY якщо колір неважливий.</div>
+        </div>
+        <div class="prio">
+          <h3>ChooseModeMl</h3>
+          <div class="small">Вибір архітектури або режиму моделі. Це впливає на швидкість, якість і сумісність із вашими звітами.</div>
+          <div class="small" style="margin-top:8px;">Рекомендація: залишайте `ResNet50`, якщо немає власної перевіреної причини міняти.</div>
+        </div>
+        <div class="prio">
+          <h3>Device</h3>
+          <div class="small">Режим виконання або ідентифікатор пристрою. Використовується внутрішньо вашим кодом для вибору GPU/CPU логіки.</div>
+          <div class="small" style="margin-top:8px;">Рекомендація: не змінюйте без потреби. Якщо не знаєте, лишайте `C2S10`.</div>
+        </div>
+        <div class="prio">
+          <h3>LearningRate</h3>
+          <div class="small">Швидкість навчання. Велике значення дає швидший старт, але може зробити навчання нестабільним.</div>
+          <div class="small" style="margin-top:8px;">Рекомендація: 0.0001 - 0.001. Для початку 0.0005.</div>
+        </div>
+        <div class="prio">
+          <h3>WeightDecay</h3>
+          <div class="small">Додаткове регуляризування ваг. Допомагає зменшити переобучення.</div>
+          <div class="small" style="margin-top:8px;">Рекомендація: 0.0001 - 0.01. Для старту 0.01 або менше.</div>
+        </div>
+        <div class="prio">
+          <h3>Dropout1 / Dropout2 / Dropout3</h3>
+          <div class="small">Ймовірність вимикання частини нейронів під час навчання. Чим вище, тим сильніше захист від переобучення, але може сповільнити збіжність.</div>
+          <div class="small" style="margin-top:8px;">Рекомендація: 0.2-0.5 для conv шарів, 0.4-0.7 для dense шарів.</div>
+        </div>
+        <div class="prio">
+          <h3>L2Regularization</h3>
+          <div class="small">L2 штраф для ваг. Підсилює узагальнення моделі і зменшує “запам’ятовування” датасету.</div>
+          <div class="small" style="margin-top:8px;">Рекомендація: 0.0001 - 0.01. Якщо модель перенавчається, підвищуйте обережно.</div>
+        </div>
+        <div class="prio">
+          <h3>MonitorMetric</h3>
+          <div class="small">Метрика, на якій базуються callbacks типу EarlyStopping і ReduceLROnPlateau.</div>
+          <div class="small" style="margin-top:8px;">Рекомендація: `val_loss` для стабільності, `val_accuracy` якщо важлива точність.</div>
+        </div>
+        <div class="prio">
+          <h3>EarlyStoppingPatience</h3>
+          <div class="small">Скільки епох чекати без покращення, перш ніж зупинити навчання.</div>
+          <div class="small" style="margin-top:8px;">Рекомендація: 5-10 для більшості задач.</div>
+        </div>
+        <div class="prio">
+          <h3>ReduceLRPatience / ReduceLRFactor</h3>
+          <div class="small">Після скількох епох без покращення зменшувати learning rate і на який коефіцієнт.</div>
+          <div class="small" style="margin-top:8px;">Рекомендація: patience 3-5, factor 0.5.</div>
+        </div>
+        <div class="prio">
+          <h3>SaveBestOnly / RestoreBestWeights</h3>
+          <div class="small">Зберігати тільки кращу модель та повертати найкращі ваги після завершення.</div>
+          <div class="small" style="margin-top:8px;">Рекомендація: залишайте `True` для обох.</div>
+        </div>
+        <div class="prio">
+          <h3>UseEfficientLoader</h3>
+          <div class="small">Увімкнення ефективнішого завантаження великих датасетів. Корисно, коли багато зображень і стандартне завантаження повільне.</div>
+          <div class="small" style="margin-top:8px;">Рекомендація: `True` для великих наборів, `False` для малих і простих тестів.</div>
+        </div>
+        <div class="prio">
+          <h3>MaxBatchSize / AutoBatchThreshold</h3>
+          <div class="small">Ліміти для автоматичного підбору більшого batch size на великих наборах.</div>
+          <div class="small" style="margin-top:8px;">Рекомендація: не завищуйте без потреби, особливо якщо є нестача VRAM.</div>
+        </div>
+        <div class="prio">
+          <h3>MaxImagesPerClass</h3>
+          <div class="small">Обмеження кількості картинок на одну категорію. Допомагає, якщо класи дуже нерівні або датасет величезний.</div>
+          <div class="small" style="margin-top:8px;">Рекомендація: 0 означає без ліміту. Для тестів можна ставити 100-500.</div>
+        </div>
+        <div class="prio">
+          <h3>UseMetricLearning</h3>
+          <div class="small">Увімкнення metric learning режиму. Потрібно тільки якщо ви реально використовуєте цей підхід у проекті.</div>
+          <div class="small" style="margin-top:8px;">Рекомендація: залишайте `False`, якщо не знаєте, навіщо це включати.</div>
+        </div>
+        <div class="prio">
+          <h3>MetricLearningType / EmbeddingDim / TripletMargin / CenterLoss*</h3>
+          <div class="small">Параметри для metric learning: тип втрат, розмір embedding, margin і коефіцієнти center loss.</div>
+          <div class="small" style="margin-top:8px;">Рекомендація: змінювати лише якщо ви свідомо працюєте з metric learning і розумієте схему втрат.</div>
+        </div>
+      </div>
+      <div style="height:16px"></div>
+      <div class="prio">
+        <h3>Як працювати з програмою</h3>
+        <div class="small">1. Виберіть папку датасету.</div>
+        <div class="small">2. Натисніть <b>Зберегти</b>, щоб зберегти шлях і налаштування.</div>
+        <div class="small">3. Вкладка <b>Training</b> - запуск і параметри навчання.</div>
+        <div class="small">4. Вкладка <b>Analysis</b> - перегляд папок, картинок і результатів аналізу.</div>
+        <div class="small">5. Вкладка <b>Графіки</b> - історія навчання та звіти.</div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const apiBase = '';
+
+    function apiReady() {
+      return window.location.protocol === 'http:';
+    }
+
+    async function apiGet(path) {
+      const res = await fetch(apiBase + path, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`${path} -> ${res.status}`);
+      return await res.json();
+    }
+
+    async function apiPost(path, payload) {
+      const res = await fetch(apiBase + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) throw new Error(`${path} -> ${res.status}`);
+      return await res.json();
+    }
+
+    function setStatus(message) {
+      document.getElementById('status').textContent = message;
+      document.getElementById('statusPill').textContent = message || 'Готово';
+    }
+
+    function setBusy(isBusy) {
+      document.getElementById('trainBtn').disabled = isBusy;
+      document.getElementById('chooseBtn').disabled = isBusy;
+      document.getElementById('saveBtn').disabled = isBusy;
+      const analysisRunBtn = document.getElementById('analysisRunBtn');
+      const analysisCleanBtn = document.getElementById('analysisCleanBtn');
+      const analysisDeleteBtn = document.getElementById('analysisDeleteBtn');
+      if (analysisRunBtn) analysisRunBtn.disabled = isBusy;
+      if (analysisCleanBtn) analysisCleanBtn.disabled = isBusy;
+      if (analysisDeleteBtn) analysisDeleteBtn.disabled = isBusy;
+      const bar = document.getElementById('progressBar');
+      if (bar) bar.classList.remove('progress-indeterminate');
+    }
+
+    function showPanel(name) {
+      document.getElementById('panelTraining').classList.toggle('active', name === 'training');
+      document.getElementById('panelAnalysis').classList.toggle('active', name === 'analysis');
+      document.getElementById('panelLinks').classList.toggle('active', name === 'links');
+      document.getElementById('panelCharts').classList.toggle('active', name === 'charts');
+      document.getElementById('panelConsole').classList.toggle('active', name === 'console');
+      document.getElementById('tabTrain').classList.toggle('active', name === 'training');
+      document.getElementById('tabAnalysis').classList.toggle('active', name === 'analysis');
+      document.getElementById('tabLinks').classList.toggle('active', name === 'links');
+      document.getElementById('tabCharts').classList.toggle('active', name === 'charts');
+      document.getElementById('tabConsole').classList.toggle('active', name === 'console');
+      if (name === 'charts') refreshCharts();
+    }
+
+    function setProgress(value) {
+      const bar = document.getElementById('progressBar');
+      const pct = Math.max(0, Math.min(100, Number(value || 0)));
+      bar.style.width = pct + '%';
+      const percentValue = document.getElementById('percentValue');
+      if (percentValue) percentValue.textContent = pct.toFixed(0) + '%';
+    }
+
+    function setTrainingMetrics(state) {
+      const etaValue = document.getElementById('etaValue');
+      const epochValue = document.getElementById('epochValue');
+      const lossValue = document.getElementById('lossValue');
+      const accValue = document.getElementById('accValue');
+      const valLossValue = document.getElementById('valLossValue');
+      const valAccValue = document.getElementById('valAccValue');
+      const metrics = state && state.metrics ? state.metrics : {};
+      if (etaValue) etaValue.textContent = state && state.eta ? state.eta : '--:--';
+      if (epochValue) epochValue.textContent = state && state.epoch_info ? state.epoch_info : '-';
+      if (lossValue) lossValue.textContent = metrics.loss !== undefined && metrics.loss !== null ? Number(metrics.loss).toFixed(4) : '-';
+      if (accValue) accValue.textContent = metrics.accuracy !== undefined && metrics.accuracy !== null ? Number(metrics.accuracy).toFixed(4) : '-';
+      if (valLossValue) valLossValue.textContent = metrics.val_loss !== undefined && metrics.val_loss !== null ? Number(metrics.val_loss).toFixed(4) : '-';
+      if (valAccValue) valAccValue.textContent = metrics.val_accuracy !== undefined && metrics.val_accuracy !== null ? Number(metrics.val_accuracy).toFixed(4) : '-';
+    }
+
+    function toggleHelp() {
+      const overlay = document.getElementById('helpOverlay');
+      overlay.style.display = overlay.style.display === 'none' ? 'block' : 'none';
+    }
+
+    function updateLinkDisplay(state) {
+      const lanLink = state && state.lan_url ? state.lan_url : '';
+      const localLink = state && state.local_url ? state.local_url : '';
+      const publicLink = state && state.public_url ? state.public_url : '';
+      const box = document.getElementById('lanLink');
+      const publicBox = document.getElementById('publicLink');
+      if (box) {
+        box.textContent = lanLink || localLink || window.location.href;
+      }
+      if (publicBox) {
+        publicBox.textContent = publicLink || 'Public IP не визначено';
+      }
+    }
+
+    async function refreshLoaderInfo() {
+      try {
+        const res = await apiGet('/api/loader/info');
+        renderLoaderTree(res.tree || [], res.loader || '');
+      } catch (err) {
+        const box = document.getElementById('loaderTree');
+        if (box) box.textContent = 'Loader error: ' + err.message;
+      }
+    }
+
+    async function clearLoader() {
+      try {
+        setStatus('Очищення Loader...');
+        const res = await apiPost('/api/loader/clear', {});
+        setStatus(res.message || 'Loader очищено');
+        window.selectedLoaderPath = '';
+        const selected = document.getElementById('loaderSelected');
+        if (selected) selected.textContent = 'Нічого не вибрано';
+        await refreshState();
+        await refreshLoaderInfo();
+        await loadTree();
+      } catch (err) {
+        setStatus('Clear Loader error: ' + err.message);
+      }
+    }
+
+    async function exportLoaderZip() {
+      try {
+        setStatus('Пакування Loader...');
+        const res = await apiPost('/api/loader/export', {});
+        if (!res.ok) throw new Error(res.message || 'Export failed');
+        setStatus(res.message || 'Loader упаковано');
+        await refreshState();
+        window.open('/api/loader/download', '_blank');
+      } catch (err) {
+        setStatus('Export error: ' + err.message);
+      }
+    }
+
+    async function copyLanLink() {
+      const linkBox = document.getElementById('lanLink');
+      const link = linkBox ? linkBox.textContent.trim() : window.location.href;
+      try {
+        await navigator.clipboard.writeText(link);
+        setStatus('Лінк скопійовано: ' + link);
+      } catch (err) {
+        setStatus('Не вдалося скопіювати лінк. URL: ' + link);
+      }
+    }
+
+    async function copyPublicLink() {
+      const linkBox = document.getElementById('publicLink');
+      const link = linkBox ? linkBox.textContent.trim() : '';
+      if (!link || link === 'Public IP не визначено') {
+        setStatus('Public IP не визначено');
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(link);
+        setStatus('Public лінк скопійовано: ' + link);
+      } catch (err) {
+        setStatus('Не вдалося скопіювати Public лінк. URL: ' + link);
+      }
+    }
+
+    async function uploadRemoteZip() {
+      const input = document.getElementById('remoteZip');
+      const file = input && input.files && input.files[0];
+      if (!file) {
+        setStatus('Оберіть ZIP архів для завантаження.');
+        return;
+      }
+      const progressBar = document.getElementById('uploadProgressBar');
+      const progressText = document.getElementById('uploadProgressText');
+      const setUploadProgress = (pct, text) => {
+        if (progressBar) progressBar.style.width = Math.max(0, Math.min(100, pct)) + '%';
+        if (progressText) progressText.textContent = text || `${Math.round(pct)}%`;
+      };
+      try {
+        setStatus('Завантаження ZIP на сервер...');
+        setUploadProgress(0, 'Підготовка...');
+        const data = await new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open('POST', '/api/upload-archive', true);
+          xhr.responseType = 'json';
+          xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+          xhr.setRequestHeader('X-Archive-Name', file.name);
+          xhr.upload.onprogress = (event) => {
+            if (event.lengthComputable) {
+              const pct = (event.loaded / event.total) * 100;
+              setUploadProgress(pct, `Завантаження: ${pct.toFixed(0)}%`);
+              setStatus(`Завантаження ZIP на сервер... ${pct.toFixed(0)}%`);
+            } else {
+              setUploadProgress(35, 'Завантаження...');
+            }
+          };
+          xhr.onload = () => {
+            const data = xhr.response || {};
+            if (xhr.status < 200 || xhr.status >= 300 || !data.ok) {
+              reject(new Error((data && data.message) || `HTTP ${xhr.status}`));
+              return;
+            }
+            resolve(data);
+          };
+          xhr.onerror = () => reject(new Error('Network error'));
+          xhr.send(file);
+        });
+        setUploadProgress(100, 'Завершено');
+        setStatus(data.message || 'Архів завантажено');
+        await refreshState();
+        await loadTree();
+      } catch (err) {
+        setUploadProgress(0, 'Помилка');
+        setStatus('Upload error: ' + err.message);
+      }
+    }
+
+    function drawChart(canvasId, seriesList, title) {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const width = canvas.clientWidth || canvas.width;
+      const height = canvas.height || 260;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = '#05070a';
+      ctx.fillRect(0, 0, width, height);
+      ctx.strokeStyle = 'rgba(255,255,255,.08)';
+      ctx.strokeRect(0, 0, width, height);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 14px Segoe UI, Arial';
+      ctx.fillText(title, 12, 20);
+      const all = seriesList.flatMap(s => s.values.map(v => v.y));
+      if (!all.length) {
+        ctx.fillStyle = '#8b949e';
+        ctx.fillText('Немає даних', 12, 48);
+        return;
+      }
+      const left = 44, right = 12, top = 34, bottom = 24;
+      const plotW = width - left - right;
+      const plotH = height - top - bottom;
+      const minY = Math.min(...all);
+      const maxY = Math.max(...all);
+      const pad = (maxY - minY) * 0.12 || 1;
+      const y0 = minY - pad;
+      const y1 = maxY + pad;
+      const xMax = Math.max(...seriesList.map(s => s.values.length), 1);
+      for (let i = 0; i <= 4; i++) {
+        const y = top + plotH - (plotH * i / 4);
+        const val = y0 + (y1 - y0) * (i / 4);
+        ctx.strokeStyle = 'rgba(255,255,255,.08)';
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(left + plotW, y);
+        ctx.stroke();
+        ctx.fillStyle = '#8b949e';
+        ctx.font = '11px Segoe UI, Arial';
+        ctx.fillText(val.toFixed(3), 4, y + 4);
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,.12)';
+      ctx.beginPath();
+      ctx.moveTo(left, top);
+      ctx.lineTo(left, top + plotH);
+      ctx.lineTo(left + plotW, top + plotH);
+      ctx.stroke();
+      const colors = ['#4cc9f0', '#22c55e', '#f97316', '#eab308'];
+      seriesList.forEach((series, idx) => {
+        if (!series.values.length) return;
+        ctx.strokeStyle = colors[idx % colors.length];
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        series.values.forEach((pt, i) => {
+          const x = left + (plotW * (pt.x - 1)) / Math.max(xMax - 1, 1);
+          const y = top + plotH - ((pt.y - y0) / (y1 - y0)) * plotH;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      });
+      let lx = 12;
+      const ly = height - 8;
+      ctx.font = '12px Segoe UI, Arial';
+      seriesList.forEach((series, idx) => {
+        ctx.fillStyle = colors[idx % colors.length];
+        ctx.fillRect(lx, ly - 10, 10, 10);
+        ctx.fillStyle = '#e6edf3';
+        ctx.fillText(series.label, lx + 14, ly - 1);
+        lx += 120;
+      });
+    }
+
+    function toPoints(arr) {
+      return (arr || []).map((v, i) => ({ x: i + 1, y: Number(v) })).filter(p => Number.isFinite(p.y));
+    }
+
+    function renderTrainingCharts(history) {
+      drawChart('chartLoss', [
+        { label: 'loss', values: toPoints(history.loss) },
+        { label: 'val_loss', values: toPoints(history.val_loss) }
+      ], 'Loss');
+      drawChart('chartAccuracy', [
+        { label: 'accuracy', values: toPoints(history.accuracy || history.acc) },
+        { label: 'val_accuracy', values: toPoints(history.val_accuracy || history.val_acc) }
+      ], 'Accuracy');
+      const canvas = document.getElementById('chartAnalysis');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const width = canvas.clientWidth || canvas.width;
+      const height = canvas.height || 260;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = '#05070a';
+      ctx.fillRect(0, 0, width, height);
+      ctx.strokeStyle = 'rgba(255,255,255,.08)';
+      ctx.strokeRect(0, 0, width, height);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 14px Segoe UI, Arial';
+      ctx.fillText('Додаткові метрики', 12, 20);
+      const extra = Object.entries(history).filter(([k]) => !['loss', 'val_loss', 'accuracy', 'val_accuracy', 'acc', 'val_acc'].includes(k));
+      if (!extra.length) {
+        ctx.fillStyle = '#8b949e';
+        ctx.fillText('Немає додаткових метрик', 12, 48);
+      } else {
+        let y = 50;
+        ctx.fillStyle = '#e6edf3';
+        extra.slice(0, 10).forEach(([key, values]) => {
+          const last = Array.isArray(values) ? values[values.length - 1] : values;
+          ctx.fillText(`${key}: ${last}`, 12, y);
+          y += 20;
+        });
+      }
+    }
+
+    async function refreshState() {
+      if (!apiReady()) {
+        loadLocalSettings();
+        setStatus('Відкрийте цю сторінку через локальний Python-сервер');
+        return;
+      }
+      const state = await apiGet('/api/state');
+      document.getElementById('dataset').value = state.dataset_path || '';
+      updateLinkDisplay(state);
+      setStatus(state.status || '');
+      document.getElementById('status').textContent = state.status || '';
+      setBusy(Boolean(state.busy));
+      setProgress(state.progress_value || 0);
+      setTrainingMetrics(state);
+      if (document.getElementById('panelCharts').classList.contains('active') && state.last_result && state.last_result.history) {
+        renderTrainingCharts(state.last_result.history);
+      }
+    }
+
+    function refreshCharts() {
+      if (!document.getElementById('panelCharts').classList.contains('active')) return;
+      apiGet('/api/state').then(state => {
+        if (state.last_result && state.last_result.history) {
+          renderTrainingCharts(state.last_result.history);
+        }
+        loadMetricReports();
+      }).catch(() => {});
+    }
+
+    async function loadMetricReports() {
+      const gallery = document.getElementById('metricGallery');
+      if (!gallery) return;
+      try {
+        const res = await apiGet('/api/metric/reports');
+        if (!res.ok) {
+          gallery.textContent = res.message || 'Немає звітів Metric Learning.';
+          return;
+        }
+        const files = res.files || [];
+        if (!files.length) {
+          gallery.textContent = 'Немає звітів Metric Learning.';
+          return;
+        }
+        gallery.innerHTML = files.map(file => `
+          <div class="metric-card">
+            <div class="small">${escapeHtml(file.name)}</div>
+            <div style="height:8px"></div>
+            <img src="${file.url}" alt="${escapeHtml(file.name)}" />
+          </div>
+        `).join('');
+      } catch (err) {
+        gallery.textContent = 'Reports error: ' + err.message;
+      }
+    }
+
+    async function chooseDataset() {
+      if (!apiReady()) {
+        setStatus('Локальний вибір папки працює тільки на серверному ПК');
+        return;
+      }
+      try {
+        const res = await apiPost('/api/select', {});
+        if (res && res.state) {
+          document.getElementById('dataset').value = res.state.dataset_path || '';
+          setStatus(res.state.status || 'Папку вибрано');
+        } else {
+          setStatus(res.message || 'Папку не вибрано');
+        }
+        await refreshState();
+        await loadTree();
+      } catch (err) {
+        setStatus('Select error: ' + err.message);
+      }
+    }
+
+    async function saveSettings() {
+      const payload = collectConfig();
+      payload.dataset_path = document.getElementById('dataset').value || '';
+      localStorage.setItem('ml_trainer_settings', JSON.stringify(payload));
+      if (!apiReady()) {
+        setStatus('Налаштування збережено локально');
+        return;
+      }
+      try {
+        const res = await apiPost('/api/save', payload);
+        if (res && res.state) {
+          document.getElementById('dataset').value = res.state.dataset_path || '';
+          setStatus(res.state.status || 'Налаштування збережено');
+        } else {
+          setStatus('Налаштування збережено');
+        }
+        await refreshState();
+        await loadTree();
+      } catch (err) {
+        setStatus('Save error: ' + err.message);
+      }
+    }
+
+    function collectConfig() {
+      return {
+        Epochs: Number(document.getElementById('epochs').value),
+        BatchSize: Number(document.getElementById('batchSize').value),
+        ImgDim: Number(document.getElementById('imgDim').value),
+        ValidSplit: document.getElementById('validSplit').value,
+        Colour: document.getElementById('colour').value,
+        ChooseModeMl: document.getElementById('mode').value,
+        Device: document.getElementById('device').value,
+        LearningRate: document.getElementById('learningRate').value,
+        WeightDecay: document.getElementById('weightDecay').value,
+        DropoutRate1: document.getElementById('dropout1').value,
+        DropoutRate2: document.getElementById('dropout2').value,
+        DropoutRate3: document.getElementById('dropout3').value,
+        L2Regularization: document.getElementById('l2').value,
+        MonitorMetric: document.getElementById('monitorMetric').value,
+        EarlyStoppingPatience: Number(document.getElementById('earlyPatience').value),
+        ReduceLRPatience: Number(document.getElementById('reducePatience').value),
+        ReduceLRFactor: document.getElementById('reduceFactor').value,
+        SaveBestOnly: document.getElementById('saveBestOnly').value,
+        RestoreBestWeights: document.getElementById('restoreBestWeights').value,
+        UseEfficientLoader: document.getElementById('useEfficientLoader').value,
+        MaxBatchSize: Number(document.getElementById('maxBatchSize').value),
+        MaxImagesPerClass: Number(document.getElementById('maxImagesPerClass').value),
+        EfficientLoaderMinTotal: Number(document.getElementById('efficientMinTotal').value),
+        EfficientLoaderMinClass: Number(document.getElementById('efficientMinClass').value),
+        AutoBatchSizeThreshold: Number(document.getElementById('autoBatchThreshold').value),
+        UseMetricLearning: document.getElementById('useMetricLearning').value,
+        MetricLearningType: document.getElementById('metricType').value,
+        EmbeddingDim: Number(document.getElementById('embeddingDim').value),
+        TripletMargin: document.getElementById('tripletMargin').value,
+        CenterLossAlpha: document.getElementById('centerAlpha').value,
+        CenterLossFactor: document.getElementById('centerFactor').value
+      };
+    }
+
+    async function startTraining() {
+      setStatus('Запуск навчання...');
+      const config = collectConfig();
+      console.log('[ui] startTraining click', config);
+      try {
+        const res = await apiPost('/api/start', config);
+        setStatus(res.message || '');
+        setBusy(true);
+        await refreshState();
+      } catch (err) {
+        setStatus('Start error: ' + err.message);
+        console.error('startTraining failed:', err);
+      }
+    }
+
+    async function loadTree() {
+      const view = document.getElementById('treeView');
+      view.textContent = 'Завантаження дерева...';
+      try {
+        const res = await apiGet('/api/tree');
+        if (!res.ok) {
+          view.textContent = res.message || 'Дерево не знайдено.';
+          return;
+        }
+        window.analysisSourceTree = res.tree || [];
+        populateAnalysisFolders(window.analysisSourceTree);
+        window.analysisMode = 'source';
+        renderTree(res.tree || []);
+      } catch (err) {
+        view.textContent = 'Tree error: ' + err.message;
+      }
+    }
+
+    function populateAnalysisFolders(nodes) {
+      const select = document.getElementById('analysisFolder');
+      if (!select) return;
+      const folders = [];
+      (function walk(list) {
+        (list || []).forEach(node => {
+          if (node.type === 'dir') {
+            folders.push(node.path);
+            if (node.children) walk(node.children);
+          }
+        });
+      })(nodes || []);
+      select.innerHTML = folders.map(folder => `<option value="${escapeHtml(folder)}">${escapeHtml(folder)}</option>`).join('');
+    }
+
+    function renderTree(nodes) {
+      const view = document.getElementById('treeView');
+      const html = buildAnalysisTreeHtml(nodes);
+      view.innerHTML = html || 'Порожньо.';
+      view.querySelectorAll('[data-folder]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (window.analysisMode === 'result') {
+            loadPredictedImages(btn.dataset.folder);
+          } else {
+            loadImages(btn.dataset.folder);
+          }
+        });
+      });
+    }
+
+    function buildAnalysisTreeHtml(nodes) {
+      if (!nodes || !nodes.length) return '';
+      return '<ul>' + nodes.map(node => {
+        if (node.type === 'dir') {
+          const children = buildAnalysisTreeHtml(node.children || []);
+          const count = typeof node.count === 'number' ? ` (${node.count})` : '';
+          return `<li><button data-folder="${escapeHtml(node.path)}">${escapeHtml(node.name)}${count}</button>${children}</li>`;
+        }
+        return '';
+      }).join('') + '</ul>';
+    }
+
+    function buildLoaderTreeHtml(nodes) {
+      if (!nodes || !nodes.length) return '';
+      return '<ul>' + nodes.map(node => {
+        if (node.type === 'dir') {
+          const count = typeof node.count === 'number' ? ` (${node.count})` : '';
+          const modelMark = node.has_model ? ' <span class="pill">model</span>' : '';
+          return `<li><button data-loader-path="${escapeHtml(node.path)}" data-loader-type="dir">${escapeHtml(node.name)}${count}</button>${modelMark}</li>`;
+        }
+        return '';
+      }).join('') + '</ul>';
+    }
+
+    function renderLoaderTree(nodes, rootPath) {
+      const view = document.getElementById('loaderTree');
+      if (!view) return;
+      if (!nodes || !nodes.length) {
+        view.innerHTML = 'Loader порожній.';
+        document.getElementById('loaderSelected').textContent = 'Нічого не вибрано';
+        return;
+      }
+      view.innerHTML = buildLoaderTreeHtml(nodes);
+      view.querySelectorAll('[data-loader-path]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const rel = btn.dataset.loaderPath || '';
+          const full = rootPath ? (rootPath.replace(/\/+$/, '') + '/' + rel).replace(/\/+/g, '/') : rel;
+          window.selectedLoaderPath = full;
+          const selected = document.getElementById('loaderSelected');
+          if (selected) selected.textContent = full;
+          const dataset = document.getElementById('dataset');
+          if (dataset) dataset.value = full;
+          setStatus('Вибрано модель: ' + full);
+        });
+      });
+      if (!window.selectedLoaderPath) {
+        document.getElementById('loaderSelected').textContent = 'Нічого не вибрано';
+      }
+    }
+
+    async function deleteSelectedLoaderItem() {
+      const selected = window.selectedLoaderPath || '';
+      if (!selected) {
+        setStatus('Спочатку виберіть модель або папку в Loader.');
+        return;
+      }
+      const name = selected.split(/[\\/]/).pop();
+      if (!confirm(`Видалити "${name}" з Loader?`)) return;
+      try {
+        setStatus('Видалення з Loader...');
+        const res = await apiPost('/api/loader/delete', { path: selected });
+        if (!res.ok) {
+          setStatus(res.message || 'Не вдалося видалити.');
+          return;
+        }
+        window.selectedLoaderPath = '';
+        document.getElementById('dataset').value = res.state?.dataset_path || document.getElementById('dataset').value || '';
+        setStatus(res.message || 'Видалено.');
+        await refreshState();
+        await refreshLoaderInfo();
+      } catch (err) {
+        setStatus('Delete loader error: ' + err.message);
+      }
+    }
+
+    async function loadImages(folder) {
+      const view = document.getElementById('mosaicView');
+      const title = document.getElementById('analysisTitle');
+      title.textContent = folder || 'Оберіть категорію';
+      view.innerHTML = '<div class="status">Завантаження картинок...</div>';
+      setStatus('Завантаження мозаїки: ' + (folder || 'категорія'));
+      setBusy(true);
+      window.currentMosaicImages = [];
+      window.selectedImagePath = '';
+      try {
+        const res = await apiGet('/api/images?folder=' + encodeURIComponent(folder));
+        if (!res.ok) {
+          view.textContent = res.message || 'Немає картинок.';
+          setStatus(res.message || 'Немає картинок.');
+          return;
+        }
+        const images = res.images || [];
+        if (!images.length) {
+          view.textContent = 'У цій категорії немає зображень.';
+          setStatus('У цій категорії немає зображень.');
+          return;
+        }
+        window.currentMosaicImages = images;
+        view.innerHTML = images.map(img => `
+          <div class="tile" data-path="${escapeHtml(img.path)}">
+            <img src="/api/sample?path=${encodeURIComponent(img.path)}" alt="" />
+          </div>
+        `).join('');
+        bindTileSelection(view);
+        setStatus(`Завантажено ${images.length} зображень`);
+      } catch (err) {
+        view.textContent = 'Images error: ' + err.message;
+        setStatus('Images error: ' + err.message);
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    async function loadPredictedImages(label) {
+      const view = document.getElementById('mosaicView');
+      const title = document.getElementById('analysisTitle');
+      title.textContent = 'Тип: ' + label;
+      view.innerHTML = '<div class="status">Завантаження результатів...</div>';
+      setStatus('Завантаження передбачених картинок: ' + label);
+      window.currentMosaicImages = [];
+      window.selectedImagePath = '';
+      try {
+        const res = await apiGet('/api/analysis/images?label=' + encodeURIComponent(label));
+        if (!res.ok) {
+          view.textContent = res.message || 'Немає результатів.';
+          setStatus(res.message || 'Немає результатів.');
+          return;
+        }
+        const images = res.images || [];
+        if (!images.length) {
+          view.textContent = 'У цьому типі немає картинок.';
+          setStatus('У цьому типі немає картинок.');
+          return;
+        }
+        window.currentMosaicImages = images;
+        view.innerHTML = images.map(img => `
+          <div class="tile" data-path="${escapeHtml(img.path)}">
+            <img src="/api/sample?path=${encodeURIComponent(img.path)}" alt="" />
+          </div>
+        `).join('');
+        bindTileSelection(view);
+        setStatus(`Показано ${images.length} картинок типу ${label}`);
+      } catch (err) {
+        view.textContent = 'Analysis images error: ' + err.message;
+        setStatus('Analysis images error: ' + err.message);
+      }
+    }
+
+    async function runAnalysis() {
+      const folder = document.getElementById('analysisFolder').value;
+      if (!folder) {
+        setStatus('Оберіть категорію для аналізу.');
+        return;
+      }
+      const view = document.getElementById('mosaicView');
+      const title = document.getElementById('analysisTitle');
+      title.textContent = 'Аналіз: ' + folder;
+      view.innerHTML = '<div class="status">Аналізую картинки...</div>';
+      setStatus('Аналізую категорію: ' + folder);
+      setBusy(true);
+      try {
+        const res = await apiPost('/api/analyze', {
+          folder,
+          config: collectConfig(),
+        });
+        if (!res.ok) {
+          setStatus(res.message || 'Помилка аналізу');
+          view.textContent = res.message || 'Помилка аналізу';
+          return;
+        }
+        await waitForAnalysisResult(true);
+        setStatus(res.message || 'Аналіз завершено');
+      } catch (err) {
+        setStatus('Analyze error: ' + err.message);
+        view.textContent = 'Analyze error: ' + err.message;
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    async function waitForAnalysisResult(live = false) {
+      const view = document.getElementById('treeView');
+      const refresh = async () => {
+        const res = await apiGet('/api/analysis/result');
+        if (res.ok && res.analysis) {
+          window.analysisResultTree = res.analysis.tree || [];
+          window.analysisPredictions = res.analysis.predictions || {};
+          window.analysisMode = 'result';
+          renderTree(window.analysisResultTree);
+          if (!window.analysisResultTree.length) {
+            view.textContent = 'Дерево типів порожнє.';
+          }
+        }
+      };
+      for (let i = 0; i < 120; i++) {
+        const state = await apiGet('/api/state');
+        if (live) await refresh();
+        if (!state.busy) break;
+        view.textContent = 'Очікування результату аналізу...';
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+      await refresh();
+    }
+
+    async function cleanAnalysis() {
+      try {
+        const res = await apiPost('/api/analysis/clean', {});
+        window.analysisMode = 'source';
+        window.currentMosaicImages = [];
+        window.selectedImagePath = '';
+        renderTree(window.analysisSourceTree || []);
+        const title = document.getElementById('analysisTitle');
+        title.textContent = 'Оберіть категорію';
+        document.getElementById('mosaicView').innerHTML = '';
+        setStatus(res.state?.status || 'Аналіз скинуто');
+      } catch (err) {
+        setStatus('Clean error: ' + err.message);
+      }
+    }
+
+    function showAnalysisSource() {
+      window.analysisMode = 'source';
+      window.currentMosaicImages = [];
+      window.selectedImagePath = '';
+      renderTree(window.analysisSourceTree || []);
+      setStatus('Показано дерево папок');
+    }
+
+    function showAnalysisResult() {
+      window.analysisMode = 'result';
+      window.currentMosaicImages = [];
+      window.selectedImagePath = '';
+      renderTree(window.analysisResultTree || []);
+      if (!(window.analysisResultTree || []).length) {
+        document.getElementById('treeView').textContent = 'Дерево типів порожнє.';
+      }
+      setStatus('Показано дерево типів');
+    }
+
+    function bindTileSelection(view) {
+      view.querySelectorAll('.tile').forEach(tile => {
+        tile.addEventListener('click', () => {
+          view.querySelectorAll('.tile.selected').forEach(el => el.classList.remove('selected'));
+          tile.classList.add('selected');
+          window.selectedImagePath = tile.dataset.path || '';
+          setStatus('Вибрано: ' + window.selectedImagePath);
+        });
+      });
+    }
+
+    async function deleteSelectedImage() {
+      const path = window.selectedImagePath || '';
+      if (!path) {
+        setStatus('Спочатку виберіть картинку.');
+        return;
+      }
+      try {
+        const res = await apiPost('/api/delete-image', { path });
+        if (!res.ok) {
+          setStatus(res.message || 'Не вдалося видалити картинку.');
+          return;
+        }
+        setStatus(res.message || 'Картинку видалено.');
+        if (window.analysisMode === 'result') {
+          await waitForAnalysisResult(true);
+        } else {
+          const folder = document.getElementById('analysisTitle').textContent;
+          if (folder && folder !== 'Оберіть категорію') {
+            await loadImages(folder);
+          }
+        }
+        await loadTree();
+      } catch (err) {
+        setStatus('Delete error: ' + err.message);
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, m => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      }[m]));
+    }
+
+    function appendConsole(text) {
+      const view = document.getElementById('consoleView');
+      view.textContent += text;
+      view.scrollTop = view.scrollHeight;
+    }
+
+    function connectConsoleStream() {
+      if (!apiReady()) return;
+      try {
+        const es = new EventSource('/api/stream');
+        es.onmessage = (event) => {
+          try {
+            const data = JSON.parse(event.data);
+            if (data && data.text) appendConsole(data.text);
+          } catch (e) {
+            appendConsole(String(event.data) + '\n');
+          }
+        };
+        es.onerror = () => {
+          appendConsole('[console] stream disconnected\n');
+        };
+      } catch (err) {
+        appendConsole('[console] stream error: ' + err + '\n');
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      loadLocalSettings();
+      refreshState();
+      refreshLoaderInfo();
+      connectConsoleStream();
+      setInterval(refreshState, 3000);
+      setInterval(refreshLoaderInfo, 10000);
+      showPanel('training');
+      loadTree();
+    });
+
+    function loadLocalSettings() {
+      const raw = localStorage.getItem('ml_trainer_settings');
+      if (!raw) return false;
+      try {
+        const payload = JSON.parse(raw);
+        if (payload.dataset_path) document.getElementById('dataset').value = payload.dataset_path;
+        if (payload.Epochs !== undefined) document.getElementById('epochs').value = payload.Epochs;
+        if (payload.BatchSize !== undefined) document.getElementById('batchSize').value = payload.BatchSize;
+        if (payload.ImgDim !== undefined) document.getElementById('imgDim').value = payload.ImgDim;
+        if (payload.ValidSplit !== undefined) document.getElementById('validSplit').value = payload.ValidSplit;
+        if (payload.Colour !== undefined) document.getElementById('colour').value = payload.Colour;
+        if (payload.ChooseModeMl !== undefined) document.getElementById('mode').value = payload.ChooseModeMl;
+        if (payload.Device !== undefined) document.getElementById('device').value = payload.Device;
+        if (payload.LearningRate !== undefined) document.getElementById('learningRate').value = payload.LearningRate;
+        if (payload.WeightDecay !== undefined) document.getElementById('weightDecay').value = payload.WeightDecay;
+        if (payload.DropoutRate1 !== undefined) document.getElementById('dropout1').value = payload.DropoutRate1;
+        if (payload.DropoutRate2 !== undefined) document.getElementById('dropout2').value = payload.DropoutRate2;
+        if (payload.DropoutRate3 !== undefined) document.getElementById('dropout3').value = payload.DropoutRate3;
+        if (payload.L2Regularization !== undefined) document.getElementById('l2').value = payload.L2Regularization;
+        if (payload.MonitorMetric !== undefined) document.getElementById('monitorMetric').value = payload.MonitorMetric;
+        if (payload.EarlyStoppingPatience !== undefined) document.getElementById('earlyPatience').value = payload.EarlyStoppingPatience;
+        if (payload.ReduceLRPatience !== undefined) document.getElementById('reducePatience').value = payload.ReduceLRPatience;
+        if (payload.ReduceLRFactor !== undefined) document.getElementById('reduceFactor').value = payload.ReduceLRFactor;
+        if (payload.SaveBestOnly !== undefined) document.getElementById('saveBestOnly').value = payload.SaveBestOnly;
+        if (payload.RestoreBestWeights !== undefined) document.getElementById('restoreBestWeights').value = payload.RestoreBestWeights;
+        if (payload.UseEfficientLoader !== undefined) document.getElementById('useEfficientLoader').value = payload.UseEfficientLoader;
+        if (payload.MaxBatchSize !== undefined) document.getElementById('maxBatchSize').value = payload.MaxBatchSize;
+        if (payload.MaxImagesPerClass !== undefined) document.getElementById('maxImagesPerClass').value = payload.MaxImagesPerClass;
+        if (payload.EfficientLoaderMinTotal !== undefined) document.getElementById('efficientMinTotal').value = payload.EfficientLoaderMinTotal;
+        if (payload.EfficientLoaderMinClass !== undefined) document.getElementById('efficientMinClass').value = payload.EfficientLoaderMinClass;
+        if (payload.AutoBatchSizeThreshold !== undefined) document.getElementById('autoBatchThreshold').value = payload.AutoBatchSizeThreshold;
+        if (payload.UseMetricLearning !== undefined) document.getElementById('useMetricLearning').value = payload.UseMetricLearning;
+        if (payload.MetricLearningType !== undefined) document.getElementById('metricType').value = payload.MetricLearningType;
+        if (payload.EmbeddingDim !== undefined) document.getElementById('embeddingDim').value = payload.EmbeddingDim;
+        if (payload.TripletMargin !== undefined) document.getElementById('tripletMargin').value = payload.TripletMargin;
+        if (payload.CenterLossAlpha !== undefined) document.getElementById('centerAlpha').value = payload.CenterLossAlpha;
+        if (payload.CenterLossFactor !== undefined) document.getElementById('centerFactor').value = payload.CenterLossFactor;
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+  </script>
+</body>
+</html>
