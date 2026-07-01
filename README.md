@@ -26,7 +26,6 @@ ML-PY/
 ├── metric_learning.py
 ├── Predict.py
 ├── Instal.py
-├── HELP.md
 └── README.md
 ```
 
@@ -43,9 +42,59 @@ ML-PY/
 
 - Large build outputs are excluded with `.gitignore`.
 - Do not commit `build/`, `dist/`, `*.exe`, `*.zip`, `*.rar`, or log files.
-- `HELP.md` contains the detailed user guide in Ukrainian.
 
-## Documentation
+## Detailed Guide
 
-- [HELP.md](HELP.md)
+The detailed Ukrainian guide now lives here in the main README.
 
+### How the Program Works
+
+The project has two main parts:
+
+- `HTML` handles the interface, buttons, tabs, tables, folder tree, image mosaic, and charts.
+- `Python` handles dataset reading, training, analysis, logging, settings storage, and browser output.
+
+### How To Work
+
+1. Select the dataset folder.
+2. Click `Save` to store the path and settings.
+3. In the `Training` tab, set training parameters.
+4. Click `Training`.
+5. In the `Analysis` tab, review categories in `SAMPLES`, run analysis, and inspect results.
+6. In the `Charts` tab, review training history and reports.
+
+### External Access
+
+The program is local by default. To open it from another PC over the internet, use one of these options:
+
+- router port forwarding;
+- VPN between networks;
+- a tunnel instead of direct access.
+
+Important:
+
+- the server listens on port `8000`;
+- locally it is available at `http://127.0.0.1:8000/`;
+- external access uses port `400` on the router;
+- if you connect from another PC, use the external address or tunnel.
+
+### Model Folder Structure
+
+Typical structure:
+
+```text
+my_model/
+├── SAMPLES/
+│   ├── CategoryA/
+│   ├── CategoryB/
+│   └── CategoryC/
+├── model.keras
+├── settings.json
+└── metric_learning_analysis/ or feature_analysis/
+```
+
+`SAMPLES` is the main folder with class categories:
+
+- each subfolder is one category;
+- the folder name becomes the class name;
+- images inside a category are used as examples for that class.
