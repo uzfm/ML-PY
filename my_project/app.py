@@ -20,6 +20,7 @@ from PIL import Image
 from urllib.parse import parse_qs, urlparse
 import subprocess
 import os
+import re
 
 BASE_DIR = Path(__file__).resolve().parent
 if str(BASE_DIR) not in sys.path:
@@ -44,6 +45,15 @@ CONSOLE_HTML = """<!doctype html>
     body{margin:0;background:#0b0f14;color:#d7e0ea;font-family:Consolas,Menlo,monospace}
     .bar{position:sticky;top:0;background:#111827;padding:10px 14px;border-bottom:1px solid #233041}
     .log{white-space:pre-wrap;padding:14px;line-height:1.35;min-height:100vh}
+    .line{display:block;margin:0 0 2px 0}
+    .main{color:#8ab4ff}
+    .worker{color:#80cbc4}
+    .progress{color:#d7ba7d}
+    .warn{color:#f7d06b}
+    .error{color:#ff8a80}
+    .stderr{color:#ff8a80}
+    .good{color:#8bd17c}
+    .meta{color:#9fb3c8}
   </style>
 </head>
 <body>
@@ -51,29 +61,48 @@ CONSOLE_HTML = """<!doctype html>
   <div id="log" class="log">Waiting for output...</div>
   <script>
     const log = document.getElementById('log');
+    const esc = (s) => String(s)
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;');
+    const renderLine = (text) => {
+      const cls = text.startsWith('[stderr] ') ? 'stderr'
+        : text.includes('[worker] error') || text.includes('[worker-analysis] error') || text.includes('Помилка') ? 'error'
+        : text.includes('[progress]') ? 'progress'
+        : text.includes('[main]') ? 'main'
+        : text.includes('[worker]') || text.includes('[worker-analysis]') ? 'worker'
+        : text.includes('⚠') ? 'warn'
+        : text.includes('✅') ? 'good'
+        : 'meta';
+      return `<span class="line ${cls}">${esc(text)}</span>`;
+    };
     const es = new EventSource('/api/stream');
     es.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
         if (data && data.text) {
-          log.textContent += data.text;
+          log.innerHTML += renderLine(data.text);
           window.scrollTo(0, document.body.scrollHeight);
         }
       } catch (e) {
-        log.textContent += String(event.data) + '\\n';
+        log.innerHTML += renderLine(String(event.data));
       }
     };
     es.onerror = () => {
-      log.textContent += '\\n[console] disconnected\\n';
+      log.innerHTML += renderLine('[console] disconnected');
     };
   </script>
 </body>
 </html>"""
 
 
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+
+
 def log_event(message: str):
     LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    line = message.rstrip("\n") + "\n"
+    clean = ANSI_RE.sub("", message)
+    line = clean.rstrip("\n") + "\n"
     with LOG_PATH.open("a", encoding="utf-8") as fh:
         fh.write(line)
     with LOG_CONDITION:
@@ -93,7 +122,7 @@ class ConsoleStream:
     def write(self, text):
         if not text:
             return
-        self._buffer += text
+        self._buffer += ANSI_RE.sub("", text)
         while "\n" in self._buffer:
             line, self._buffer = self._buffer.split("\n", 1)
             if line.strip():
