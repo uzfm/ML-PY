@@ -1,0 +1,176 @@
+{
+   "app_desc": {
+      "message": "Edge上で高評価のQRコード作成器、ページをそのままQPコードにすることも、どんな文章でもURLでも作成可能。自分の好きなのもをQRコードに！"
+   },
+   "app_name": {
+      "message": "QRコード作成器 (QR Code Generator)"
+   },
+   "back": {
+      "message": "戻る"
+   },
+   "bgcolor": {
+      "message": "バックカラー:"
+   },
+   "camera_not_found": {
+      "message": "カメラが見つかりません。"
+   },
+   "camera_permission_denied": {
+      "message": "カメラの権限が拒否されました。QRコードをスキャンするにはカメラへのアクセスを許可してください。"
+   },
+   "camera_scan": {
+      "message": "カメラスキャン"
+   },
+   "camera_scan_title": {
+      "message": "カメラでQRコードをスキャン"
+   },
+   "color": {
+      "message": "トップカラー:"
+   },
+   "copied": {
+      "message": "コピーしました！"
+   },
+   "copy": {
+      "message": "コピー"
+   },
+   "downloadlink": {
+      "message": "(このURLは、 \u003Ca target=\"_blank\" href=\"https://microsoftedge.microsoft.com/addons/detail/qr-code-generator/opeebekcbcncbelbhboiaijhaafgjjii\">ここをクリックしてください\u003C/a>)"
+   },
+   "downloadsize": {
+      "message": "イメージサイズ（ピクセル）:"
+   },
+   "dyqr_import_desc": {
+      "message": "印刷後も更新できるトラッキング対応QRコードを作成"
+   },
+   "dyqr_import_subtitle": {
+      "message": "期間限定！"
+   },
+   "dyqr_import_title": {
+      "message": "いつでも編集、すべてを追跡。"
+   },
+   "dyqr_import_try": {
+      "message": "今すぐ dyqr.me を試す"
+   },
+   "fbpage": {
+      "message": "Facebookホーム"
+   },
+   "flip_camera": {
+      "message": "カメラを切り替え"
+   },
+   "getthis": {
+      "message": "取得する"
+   },
+   "hd_adv_link": {
+      "message": "高解像度"
+   },
+   "history": {
+      "message": "履歴"
+   },
+   "history_clear_all": {
+      "message": "すべて削除"
+   },
+   "history_confirm_clear": {
+      "message": "すべての履歴を削除しますか？この操作は元に戻せません。"
+   },
+   "history_confirm_delete": {
+      "message": "この記録を削除しますか？"
+   },
+   "history_delete": {
+      "message": "削除"
+   },
+   "history_empty": {
+      "message": "履歴はありません"
+   },
+   "history_enable": {
+      "message": "履歴を有効にする"
+   },
+   "history_load": {
+      "message": "読み込む"
+   },
+   "history_next_page": {
+      "message": "次へ"
+   },
+   "history_not_enabled": {
+      "message": "履歴が有効になっていません"
+   },
+   "history_pages": {
+      "message": "ページ"
+   },
+   "history_prev_page": {
+      "message": "前へ"
+   },
+   "history_prompt_desc": {
+      "message": "生成したQRコードを記録する"
+   },
+   "history_prompt_dismiss": {
+      "message": "後で"
+   },
+   "history_prompt_enable": {
+      "message": "有効にする"
+   },
+   "history_prompt_title": {
+      "message": "履歴機能"
+   },
+   "history_title": {
+      "message": "履歴"
+   },
+   "history_toggle": {
+      "message": "履歴の切り替え"
+   },
+   "hotkey": {
+      "message": "ショートカット"
+   },
+   "opt_adv_link": {
+      "message": "詳細設定"
+   },
+   "rate5": {
+      "message": "5つ星の評価"
+   },
+   "save": {
+      "message": "保存する"
+   },
+   "saved": {
+      "message": "セーブ完了"
+   },
+   "saveimg": {
+      "message": "画像を保存する"
+   },
+   "scan_history": {
+      "message": "スキャン履歴"
+   },
+   "scanning": {
+      "message": "スキャン中..."
+   },
+   "settings": {
+      "message": "セッティング"
+   },
+   "share_on_fb": {
+      "message": "Facebookでシェアする"
+   },
+   "share_on_tw": {
+      "message": "Twitterでシェアする"
+   },
+   "start_scanning": {
+      "message": "スキャン開始"
+   },
+   "stop_scanning": {
+      "message": "スキャン停止"
+   },
+   "suggestionbox": {
+      "message": "コメントする"
+   },
+   "support": {
+      "message": "サポート"
+   },
+   "time_hours_ago": {
+      "message": "$1時間前"
+   },
+   "time_just_now": {
+      "message": "たった今"
+   },
+   "time_minutes_ago": {
+      "message": "$1分前"
+   },
+   "transbg": {
+      "message": "背景を透明化"
+   }
+}

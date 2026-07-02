@@ -34,6 +34,8 @@ else:
 
 import os
 import gc
+import contextlib
+import io
 from PIL import Image
 import numpy as np
 from sklearn.model_selection import train_test_split
@@ -282,9 +284,10 @@ def OpenDatSet(root_directory, config):
     # Створіть порожній список для зберігання зображень та міток
     images = []
     labels = []
+    Labels.clear()
 
     # Пройдіться по всіх піддиректоріях у кореневій директорії
-    for subdirectory in os.listdir(root_directory):
+    for subdirectory in sorted(os.listdir(root_directory), key=str.lower):
         subdirectory_path = os.path.join(root_directory, subdirectory)
 
         # Перевірте, чи є це директорія
@@ -298,7 +301,7 @@ def OpenDatSet(root_directory, config):
             max_per_class = config.MaxImagesPerClass if config.MaxImagesPerClass > 0 else float('inf')
 
             # Пройдіться по всіх файлів у піддиректорії
-            for file in os.listdir(subdirectory_path):
+            for file in sorted(os.listdir(subdirectory_path), key=str.lower):
                 # Перевіряємо обмеження на кількість зображень на клас
                 if class_count >= max_per_class:
                     break
@@ -607,15 +610,16 @@ def ModelInst( num_classes , config):
 def load_or_create_model(model_directory, ModelInst, num_classes, config, Colour_Model):
         
     #Loads existing model or creates a new one if shape or class mismatch occurs.
-    #Transfers weights from the old model where possible.
    
 
     model_path = os.path.join(model_directory, "model.keras")
 
     if os.path.exists(model_path):
         try:
-            print(f"{Fore.YELLOW}📥 Attempting to load existing model...{Style.RESET_ALL}")
+            print(f"{Fore.YELLOW}📥 Attempting to load existing model: {model_path}{Style.RESET_ALL}")
             old_model = tf.keras.models.load_model(model_path)
+            with contextlib.redirect_stdout(io.StringIO()):
+                expected_model = ModelInst(num_classes, config)
 
             input_shape_mismatch = (
                 old_model.input_shape[1] != config.ImgDim or
@@ -627,7 +631,16 @@ def load_or_create_model(model_directory, ModelInst, num_classes, config, Colour
                 old_model.output_shape[-1] != num_classes
             )
 
-            if input_shape_mismatch or output_shape_mismatch:
+            structure_mismatch = len(old_model.layers) != len(expected_model.layers)
+            if not structure_mismatch:
+                for old_layer, expected_layer in zip(old_model.layers, expected_model.layers):
+                    old_weights = [tuple(w.shape) for w in old_layer.get_weights()]
+                    expected_weights = [tuple(w.shape) for w in expected_layer.get_weights()]
+                    if old_layer.__class__.__name__ != expected_layer.__class__.__name__ or old_weights != expected_weights:
+                        structure_mismatch = True
+                        break
+
+            if input_shape_mismatch or output_shape_mismatch or structure_mismatch:
                 print(f"{Fore.RED}⚠️ Model structure mismatch detected.{Style.RESET_ALL}")
                 
                 if input_shape_mismatch:
@@ -642,34 +655,20 @@ def load_or_create_model(model_directory, ModelInst, num_classes, config, Colour
                     print(f"{Fore.RED}But loaded model has: {old_model.output_shape}{Style.RESET_ALL}")
                     print(f"{Fore.RED}Reason: The number of output classes has changed. The final classification layer is incompatible and must be recreated.{Style.RESET_ALL}")
 
-                print(f"{Fore.YELLOW}🔁 Creating a new model and attempting to transfer compatible weights...{Style.RESET_ALL}")
+                if structure_mismatch and not input_shape_mismatch and not output_shape_mismatch:
+                    print(f"{Fore.RED}Architecture mismatch detected for selected mode '{model_label_by_mode(config)}'.{Style.RESET_ALL}")
 
-                # Створюємо нову модель
-                new_model = ModelInst(num_classes, config)
-
-                # Перенесення ваг усіх сумісних шарів, крім останнього
-                for old_layer, new_layer in zip(old_model.layers[:-1], new_model.layers[:-1]):
-                    try:
-                        new_layer.set_weights(old_layer.get_weights())
-                    except Exception as e:
-                        print(f"{Fore.RED}⚠️ Failed to set weights for layer '{new_layer.name}': {e}{Style.RESET_ALL}")
-
-                print(f"{Fore.GREEN}✅ New model created. All compatible weights transferred (except last layer).{Style.RESET_ALL}")
-                print(f"{Fore.YELLOW}📝 Note: You should re-train the model to adjust weights for the new class configuration.{Style.RESET_ALL}")
-                print_model_info(new_model, "Model with transferred weights")
+                new_model = expected_model
+                print(f"{Fore.YELLOW}🔁 Creating a new model for the selected structure. Existing model.keras/model.h5 will be overwritten after training.{Style.RESET_ALL}")
+                print_model_info(new_model, "New model for selected structure")
                 return new_model
 
             else:
                 print(f"{Fore.GREEN}✅ Model successfully loaded with matching input/output configuration.{Style.RESET_ALL}")
                 try:
-                    old_model.compile(
-                        optimizer=keras.optimizers.Adam(learning_rate=config.LearningRate),
-                        loss='sparse_categorical_crossentropy',
-                        metrics=['accuracy']
-                    )
-                    print(f"{Fore.CYAN}🔄 Model recompiled with learning_rate={config.LearningRate}{Style.RESET_ALL}")
+                    print(f"{Fore.CYAN}🔄 Keeping loaded optimizer state for continued training{Style.RESET_ALL}")
                 except Exception as compile_error:
-                    print(f"{Fore.YELLOW}⚠️  Could not recompile loaded model: {compile_error}{Style.RESET_ALL}")
+                    print(f"{Fore.YELLOW}⚠️  Could not preserve loaded optimizer state: {compile_error}{Style.RESET_ALL}")
                 return old_model
 
         except Exception as e:
@@ -700,6 +699,22 @@ def build_model_by_mode(num_classes, config):
         return model, "Складна"
     model = ModelInst(num_classes, config)
     return model, mode
+
+
+def model_factory_by_mode(config):
+    mode = str(getattr(config, "ChooseModeMl", "FastCNN")).strip().lower()
+    if mode in {"fastcnn", "modelinst1", "fast", "швидка"}:
+        return ModelInst1
+    return ModelInst
+
+
+def model_label_by_mode(config):
+    mode = str(getattr(config, "ChooseModeMl", "FastCNN")).strip().lower()
+    if mode in {"fastcnn", "modelinst1", "fast", "швидка"}:
+        return "Quick"
+    if mode in {"balancedcnn", "modelinst", "balanced", "normal", "збалансована"}:
+        return "Balanced"
+    return "Complex"
 
 
 def print_model_info(model, title):
@@ -979,7 +994,7 @@ def Fit(root_directory, config, callbacks=None):
             embedding_model = None
         
         # If model did not load, create a new one
-        if model is None or embedding_model is None:
+        if model is None or (config.UseMetricLearning and embedding_model is None):
             # Prepare data for Metric Learning
             print(f"{Fore.CYAN}📊 Preparing data for Metric Learning...{Style.RESET_ALL}")
             
@@ -1013,10 +1028,12 @@ def Fit(root_directory, config, callbacks=None):
             })
             
             print(f"{Fore.YELLOW}⚠️  WARNING: Metric Learning disabled. Using standard classification.{Style.RESET_ALL}")
-            model, model_label = build_model_by_mode(num_classes, config)
+            model_factory = model_factory_by_mode(config)
+            model = load_or_create_model(model_directory, model_factory, num_classes, config, Colour_Model)
+            model_label = model_label_by_mode(config)
             embedding_model = None
-            print(f"{Fore.CYAN}🏗️  Creating {model_label} classification architecture...{Style.RESET_ALL}")
-            print(f"{Fore.GREEN}✅ {model_label} model created: {model.input_shape} -> {model.output_shape}{Style.RESET_ALL}")
+            print(f"{Fore.CYAN}🏗️  Using {model_label} classification architecture...{Style.RESET_ALL}")
+            print(f"{Fore.GREEN}✅ {model_label} model ready: {model.input_shape} -> {model.output_shape}{Style.RESET_ALL}")
             
             # Виводимо детальну архітектуру створеної моделі
             print(f"\n{Fore.CYAN}{'='*60}{Style.RESET_ALL}")
@@ -1036,9 +1053,9 @@ def Fit(root_directory, config, callbacks=None):
             
             print(f"{Fore.CYAN}{'='*60}{Style.RESET_ALL}\n")
         
-        else:
+        elif config.UseMetricLearning:
             model, model_label = build_model_by_mode(num_classes, config)
-            print(f"{Fore.CYAN}🏗️  Creating {model_label} classification model...{Style.RESET_ALL}")
+            print(f"{Fore.CYAN}🏗️  Using {model_label} classification model...{Style.RESET_ALL}")
         
             # Create embedding model from intermediate layer for analysis
             print(f"{Fore.YELLOW}🧠 Creating embedding model for analysis...{Style.RESET_ALL}")
@@ -1081,9 +1098,10 @@ def Fit(root_directory, config, callbacks=None):
     # If for any reason model wasn't created above (e.g. UseMetricLearning == False),
     # create a standard classification model so `model` is always defined before training.
     if 'model' not in locals() or model is None:
-        print(f"{Fore.CYAN}🏗️  Fallback: creating standard classification model...{Style.RESET_ALL}")
-        model, model_label = build_model_by_mode(num_classes, config)
-        print(f"{Fore.CYAN}🏗️  Fallback: creating {model_label} classification model...{Style.RESET_ALL}")
+        model_factory = model_factory_by_mode(config)
+        model_label = model_label_by_mode(config)
+        print(f"{Fore.CYAN}🏗️  Loading or creating {model_label} classification model...{Style.RESET_ALL}")
+        model = load_or_create_model(model_directory, model_factory, num_classes, config, Colour_Model)
 
         # Attempt to build an embedding model (feature extractor) from an intermediate layer
         embedding_model = None
@@ -1165,27 +1183,30 @@ def Fit(root_directory, config, callbacks=None):
             self.model_directory = model_directory
             self.embedding_model = embedding_model
             self.completed_epochs = 0
+            self.last_epoch_logs = {}
             
         def on_epoch_end(self, epoch, logs=None):
             self.completed_epochs = epoch + 1
+            self.last_epoch_logs = dict(logs or {})
             
             # Отримуємо метрики
-            train_loss = logs.get('loss', 0)
-            train_accuracy = logs.get('accuracy', 0)
-            val_loss = logs.get('val_loss', 0)
-            val_accuracy = logs.get('val_accuracy', 0)
+            train_loss = self.last_epoch_logs.get('loss', 0)
+            train_accuracy = self.last_epoch_logs.get('accuracy', 0)
+            val_loss = self.last_epoch_logs.get('val_loss', 0)
+            val_accuracy = self.last_epoch_logs.get('val_accuracy', 0)
             
             # Виводимо прогрес
             print_training_progress(self.completed_epochs, config.Epoh, train_loss, train_accuracy, val_loss, val_accuracy)
             
         def on_train_end(self, logs=None):
             # Вивід підсумку після завершення навчання
-            # logs може бути None у деяких викликах, тому забезпечуємо дефолтний словник
-            logs = logs or {}
-            final_train_loss = logs.get('loss', 0)
-            final_train_accuracy = logs.get('accuracy', 0)
-            final_val_loss = logs.get('val_loss', 0)
-            final_val_accuracy = logs.get('val_accuracy', 0)
+            # Keras usually does not pass epoch metrics to on_train_end, so use the
+            # last completed epoch. Otherwise Overall Model Accuracy becomes wrong.
+            final_logs = self.last_epoch_logs or {}
+            final_train_loss = final_logs.get('loss', 0)
+            final_train_accuracy = final_logs.get('accuracy', 0)
+            final_val_loss = final_logs.get('val_loss', 0)
+            final_val_accuracy = final_logs.get('val_accuracy', 0)
             
             print_final_summary(self.completed_epochs, final_train_loss, final_train_accuracy, final_val_loss, final_val_accuracy)
             
@@ -1282,7 +1303,7 @@ def Fit(root_directory, config, callbacks=None):
         raise RuntimeError(f"Error during training: {e}")
 
     # Збереження моделі у форматі TensorFlow SavedModel
-    PachModel=os.path.join(model_directory, "model.keras")
+    PachModel = os.path.join(model_directory, "model.keras")
     PachModelH5 = os.path.join(model_directory, "model.h5")
     
     try:
@@ -1312,8 +1333,9 @@ def Fit(root_directory, config, callbacks=None):
     # Збереження міток
     try:
         data_file_path = os.path.join(model_directory, "Labels.txt")
+        labels_to_save = list(dict.fromkeys(Labels))
         with open(data_file_path, 'w') as file:
-            for label in Labels:
+            for label in labels_to_save:
                 file.write(label + '\n')  # Кожен елемент у новому рядку
 
         print(f"{Fore.CYAN}🧾 Labels file saved to:{Style.RESET_ALL}")
@@ -1323,6 +1345,16 @@ def Fit(root_directory, config, callbacks=None):
         raise RuntimeError(f"{Fore.RED}🔥 Save Labels failed: {e}{Style.RESET_ALL}")
         
 
+    onnx_path = os.path.join(model_directory, "model.onnx")
+    if os.path.exists(onnx_path):
+        from datetime import datetime
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        backup_onnx_path = os.path.join(model_directory, f"model_{timestamp}.onnx")
+        try:
+            os.replace(onnx_path, backup_onnx_path)
+            print(f"{Fore.YELLOW}📦 Previous ONNX renamed to: {backup_onnx_path}{Style.RESET_ALL}")
+        except Exception as backup_error:
+            print(f"{Fore.YELLOW}⚠️ Could not rename previous ONNX: {backup_error}{Style.RESET_ALL}")
     konvertToOnix.load_and_convert_model(PachModel , config.Device)
     
     # Аналіз embeddings та генерація графіків (для всіх типів моделей)
@@ -1415,6 +1447,14 @@ def Fit(root_directory, config, callbacks=None):
             else:
                 report_dir = os.path.join(model_directory, "feature_analysis")
             analyzer.generate_comprehensive_report(report_dir)
+            try:
+                summary_path = os.path.join(report_dir, "summary.txt")
+                with open(summary_path, "a", encoding="utf-8") as summary_file:
+                    summary_file.write("\nQuality metrics\n")
+                    for metric_name, metric_value in clustering_metrics.items():
+                        summary_file.write(f"{metric_name}: {metric_value:.6f}\n")
+            except Exception as summary_error:
+                print(f"{Fore.YELLOW}⚠️ Could not append quality metrics to summary: {summary_error}{Style.RESET_ALL}")
             analyzer.cleanup_root_duplicates(model_directory)
             
             # Виводимо ключові метрики

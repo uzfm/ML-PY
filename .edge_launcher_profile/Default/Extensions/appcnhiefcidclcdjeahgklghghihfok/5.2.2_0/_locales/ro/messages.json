@@ -1,0 +1,14 @@
+{
+   "description": {
+      "message": "Cea mai simplă modalitate de a salva lista de prezență pentru întâlnirile sau clasele tale"
+   },
+   "name": {
+      "message": "Lista de prezență Google Meet"
+   },
+   "save_attendants_btn": {
+      "message": "Salveazaă participanții"
+   },
+   "short_name": {
+      "message": "GMAL"
+   }
+}

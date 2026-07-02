@@ -1,0 +1,35 @@
+{"logTime": "0702/121741", "session": "START"}
+{"logTime": "0702/121817", "session": "END"}
+{"logTime": "0702/122043", "session": "START"}
+{"logTime": "0702/122929", "session": "END"}
+{"logTime": "0702/123253", "session": "START"}
+{"logTime": "0702/123301", "session": "END"}
+{"logTime": "0702/123341", "session": "START"}
+{"logTime": "0702/123350", "session": "END"}
+{"logTime": "0702/161138", "session": "START"}
+{"logTime": "0702/161145", "session": "END"}
+{"logTime": "0702/161148", "session": "START"}
+{"logTime": "0702/161153", "session": "END"}
+{"logTime": "0702/165412", "session": "START"}
+{"logTime": "0702/165512", "session": "END"}
+{"logTime": "0702/165533", "session": "START"}
+{"logTime": "0702/165543", "session": "END"}
+{"logTime": "0702/165544", "session": "START"}
+{"logTime": "0702/165609", "session": "END"}
+{"logTime": "0702/165610", "session": "START"}
+{"logTime": "0702/165620", "session": "END"}
+{"logTime": "0702/165705", "session": "START"}
+{"logTime": "0702/170044", "session": "END"}
+{"logTime": "0702/170515", "session": "START"}
+{"logTime": "0702/170958", "session": "END"}
+{"logTime": "0702/171030", "session": "START"}
+{"logTime": "0702/171040", "session": "END"}
+{"logTime": "0702/171623", "session": "START"}
+{"logTime": "0702/180140", "session": "START"}
+{"logTime": "0702/180140", "level": "INFO", "location": "components\\sessions\\core\\command_storage_manager.cc:222 operator()", "message": "No valid session file found: SessionRestore"}
+{"logTime": "0702/180140", "level": "INFO", "location": "components\\sessions\\core\\command_storage_manager.cc:222 operator()", "message": "Last session file not found for SessionType : SessionRestore"}
+{"logTime": "0702/180140", "level": "INFO", "location": "components\\sessions\\core\\session_service_commands.cc:762 CreateTabsAndWindows", "message": "Commands to decode: 0"}
+{"logTime": "0702/180140", "level": "INFO", "location": "components\\sessions\\core\\session_service_commands.cc:2142 RestoreSessionFromCommands", "message": "Parse from commands results: Tabs 0, groups 0, windows 0, discarded windows 0"}
+{"logTime": "0702/180140", "level": "INFO", "location": "components\\sessions\\core\\session_service_commands.cc:524 EdgeLogDecodeResults", "message": "All tabs/windows/tab groups decoded"}
+{"logTime": "0702/180140", "level": "INFO", "location": "components\\sessions\\core\\session_service_commands.cc:526 EdgeLogDecodeResults", "message": "Decoded windows: 0, discarded windows: 0"}
+{"logTime": "0702/180239", "session": "END"}

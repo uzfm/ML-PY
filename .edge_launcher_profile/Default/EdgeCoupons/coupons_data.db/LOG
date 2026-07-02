@@ -1,0 +1,6 @@
+2026/07/02-21:01:42.581 3e40 Reusing MANIFEST E:\PROGRAM\ML PY STGS_HTML\.edge_launcher_profile\Default\EdgeCoupons/coupons_data.db/MANIFEST-000001
+2026/07/02-21:01:42.581 3e40 Recovering log #39
+2026/07/02-21:01:42.581 3e40 Reusing old log E:\PROGRAM\ML PY STGS_HTML\.edge_launcher_profile\Default\EdgeCoupons/coupons_data.db/000039.log 
+2026/07/02-21:01:42.691 371c Level-0 table #43: started
+2026/07/02-21:01:42.743 371c Level-0 table #43: 683072 bytes OK
+2026/07/02-21:01:42.788 371c Delete type=0 #39

@@ -1,0 +1,33 @@
+{
+   "action": {
+      "default_icon": {
+         "16": "assets/icon_19.png",
+         "19": "assets/icon_19.png"
+      },
+      "default_popup": "index.html",
+      "default_title": "__MSG_app_name__"
+   },
+   "background": {
+      "service_worker": "service-worker-loader.js",
+      "type": "module"
+   },
+   "default_locale": "en",
+   "description": "__MSG_app_desc__",
+   "icons": {
+      "128": "assets/icon_128.png",
+      "16": "assets/icon_19.png",
+      "19": "assets/icon_19.png",
+      "48": "assets/icon_48.png"
+   },
+   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxSeeLJivPvz/ZAuuCRGktHtE5rNOazil7hxas/LAmnlb20tG/znXjRVFrOeBtXAZ+OXuJE2Bc2T1ijtRc+ycso/Egs7qVmIC29ajCrVUMy8MK3tT3AcKgMmaUD+SqIjxzb2XQjPunXsUlpvyi8RC7mWMSxVEXJOsuMUhSFT+m94yBGfhhqtQxa5htjmXjBWA7d+7UPDT90d8tTWPw5rLOnaO3E3lb4DqpXPFb17BnAgY05dR5R0hpO1LcJvs+Hkh00PzXOFi1gYPYuGaek7ySwtgTeUz4jHVV6inDjxU4z3V0zIYBcB1sDhp4NcY86dPYxbiPF3rf49H25Z8oqgyAQIDAQAB",
+   "manifest_version": 3,
+   "minimum_chrome_version": "88",
+   "name": "QR Code Generator",
+   "offline_enabled": true,
+   "optional_permissions": [ "scripting" ],
+   "options_page": "index.html#/options",
+   "permissions": [ "activeTab", "contextMenus", "storage" ],
+   "short_name": "QR Generator",
+   "update_url": "https://edge.microsoft.com/extensionwebstorebase/v1/crx",
+   "version": "11.0.6"
+}

@@ -29,12 +29,14 @@ if str(BASE_DIR) not in sys.path:
 PARENT_DIR = BASE_DIR.parent
 if str(PARENT_DIR) not in sys.path:
     sys.path.insert(0, str(PARENT_DIR))
+APP_ROOT = PARENT_DIR if (PARENT_DIR / "ML_Trainer_Launcher.exe").exists() or (PARENT_DIR / "TenserflowML.py").exists() else BASE_DIR
 
 import train_model
 
 SETTINGS_PATH = BASE_DIR / "settings.json"
 LOG_PATH = BASE_DIR / "app.log"
 INDEX_PATH = BASE_DIR / "index.html"
+HELP_PATH = BASE_DIR / "help.html"
 DEFAULT_SAMPLES_DIR = None
 CONSOLE_HTML = """<!doctype html>
 <html lang="uk">
@@ -68,7 +70,7 @@ CONSOLE_HTML = """<!doctype html>
       .replaceAll('>', '&gt;');
     const renderLine = (text) => {
       const cls = text.startsWith('[stderr] ') ? 'stderr'
-        : text.includes('[worker] error') || text.includes('[worker-analysis] error') || text.includes('Помилка') ? 'error'
+        : text.includes('[worker] error') || text.includes('[worker-analysis] error') || text.includes('Error') ? 'error'
         : text.includes('[progress]') ? 'progress'
         : text.includes('[main]') ? 'main'
         : text.includes('[worker]') || text.includes('[worker-analysis]') ? 'worker'
@@ -115,6 +117,11 @@ def log_event(message: str):
     sys.__stdout__.flush()
 
 
+def reset_log_file():
+    LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    LOG_PATH.write_text("", encoding="utf-8")
+
+
 class ConsoleStream:
     def __init__(self, prefix: str = ""):
         self.prefix = prefix
@@ -138,7 +145,7 @@ class ConsoleStream:
 @dataclass
 class AppState:
     dataset_path: str = ""
-    status: str = "Готово"
+    status: str = "Ready"
     progress: str = ""
     progress_value: int = 0
     eta: str = ""
@@ -169,10 +176,107 @@ RESTART_REQUESTED = False
 def state_dict():
     with STATE_LOCK:
         payload = sanitize_jsonable(asdict(STATE))
+    if isinstance(payload.get("last_result"), dict):
+        history = payload["last_result"].get("history")
+        if isinstance(history, dict):
+            payload["last_result"]["history_keys"] = list(history.keys())
+            payload["last_result"].pop("history", None)
     payload["local_url"] = LOCAL_URL
     payload["lan_url"] = LAN_URL
     payload["public_url"] = PUBLIC_URL
+    payload["model_quality"] = model_quality_summary()
     return payload
+
+
+def history_state():
+    with STATE_LOCK:
+        history = None
+        if isinstance(STATE.last_result, dict):
+            history = STATE.last_result.get("history")
+    return {"ok": bool(history), "history": sanitize_jsonable(history or {})}
+
+
+def _parse_percent_or_float(text: str) -> float | None:
+    match = re.search(r"([-+]?\d+(?:\.\d+)?)\s*%?", text)
+    if not match:
+        return None
+    value = float(match.group(1))
+    return value / 100.0 if "%" in text else value
+
+
+def _read_settings_accuracy(base: Path) -> float | None:
+    settings_file = base / "Settings.txt"
+    if not settings_file.exists():
+        return None
+    try:
+        for line in settings_file.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("Overall Model Accuracy:"):
+                return _parse_percent_or_float(line)
+    except Exception:
+        return None
+    return None
+
+
+def _read_analysis_summary(base: Path) -> dict:
+    summary = {}
+    report_dirs = [base / "metric_learning_analysis", base / "feature_analysis"]
+    for report_dir in report_dirs:
+        summary_file = report_dir / "summary.txt"
+        if not summary_file.exists():
+            continue
+        try:
+            text = summary_file.read_text(encoding="utf-8", errors="replace")
+        except Exception:
+            continue
+        intra_values = []
+        inter_values = []
+        for line in text.splitlines():
+            if line.startswith("silhouette_true_labels:"):
+                summary["silhouette"] = _parse_percent_or_float(line)
+            intra = re.search(r"intra_mean=([-+]?\d+(?:\.\d+)?)", line)
+            if intra:
+                intra_values.append(float(intra.group(1)))
+            inter = re.search(r":\s*([-+]?\d+(?:\.\d+)?)\s*$", line)
+            if "<->" in line and inter:
+                inter_values.append(float(inter.group(1)))
+        if intra_values:
+            summary["mean_intra_distance"] = sum(intra_values) / len(intra_values)
+        if inter_values:
+            summary["mean_inter_distance"] = sum(inter_values) / len(inter_values)
+        if intra_values and inter_values:
+            summary["distance_ratio"] = summary["mean_inter_distance"] / max(summary["mean_intra_distance"], 1e-9)
+        summary["report_dir"] = report_dir.name
+        break
+    return summary
+
+
+def model_quality_summary():
+    with STATE_LOCK:
+        base = Path(STATE.dataset_path) if STATE.dataset_path else None
+        metrics = dict(STATE.metrics or {})
+    if base is None:
+        return {"ok": False, "message": "No dataset folder selected."}
+    quality = {
+        "ok": True,
+        "class_accuracy": metrics.get("accuracy"),
+        "val_class_accuracy": metrics.get("val_accuracy"),
+        "overall_accuracy": _read_settings_accuracy(base),
+    }
+    quality.update(_read_analysis_summary(base))
+    ratio = quality.get("distance_ratio")
+    silhouette = quality.get("silhouette")
+    if ratio is not None or silhouette is not None:
+        if (ratio is not None and ratio >= 3.0) or (silhouette is not None and silhouette >= 0.5):
+            quality["quality_label"] = "Good separation"
+        elif (ratio is not None and ratio >= 1.5) or (silhouette is not None and silhouette >= 0.2):
+            quality["quality_label"] = "Weak separation"
+        else:
+            quality["quality_label"] = "Poor separation"
+    elif quality.get("val_class_accuracy") is not None or quality.get("overall_accuracy") is not None:
+        quality["quality_label"] = "Classification only"
+    else:
+        quality["quality_label"] = "No quality data yet"
+    return quality
 
 
 def detect_public_ip(timeout: float = 4.0) -> str | None:
@@ -240,17 +344,26 @@ def load_settings():
         STATE.dataset_path = data.get("dataset_path", "")
         STATE.settings = data.get("settings", {})
         STATE.use_loader_path = bool(data.get("use_loader_path", False) or data.get("settings", {}).get("use_loader_path", False))
-        STATE.status = "Налаштування завантажено"
+        STATE.status = "Settings loaded"
         STATE.eta = ""
         STATE.epoch_info = ""
         STATE.metrics = None
     log_event(f"[load_settings] ok dataset_path={STATE.dataset_path}")
 
 
+def _settings_from_payload(payload):
+    settings = payload.get("settings")
+    if isinstance(settings, dict):
+        return settings
+    reserved = {"dataset_path", "settings", "use_loader_path"}
+    return {key: value for key, value in payload.items() if key not in reserved}
+
+
 def save_settings(payload):
+    settings = _settings_from_payload(payload)
     data = {
         "dataset_path": payload.get("dataset_path", ""),
-        "settings": payload.get("settings", {}),
+        "settings": settings,
         "use_loader_path": bool(payload.get("use_loader_path", False)),
     }
     SETTINGS_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -258,7 +371,7 @@ def save_settings(payload):
         STATE.dataset_path = data["dataset_path"]
         STATE.settings = data["settings"]
         STATE.use_loader_path = data["use_loader_path"]
-        STATE.status = "Налаштування збережено"
+        STATE.status = "Settings saved"
     log_event(f"[save_settings] saved {SETTINGS_PATH}")
     return state_dict()
 
@@ -302,12 +415,12 @@ def build_tree(root: Path):
 def list_images(relative_folder: str):
     root = samples_dir()
     if root is None:
-        return {"ok": False, "message": "Папку SAMPLES не знайдено."}
+        return {"ok": False, "message": "SAMPLES folder not found."}
     target = (root / relative_folder).resolve()
     if root.resolve() not in target.parents and target != root.resolve():
-        return {"ok": False, "message": "Некоректний шлях."}
+        return {"ok": False, "message": "Invalid path."}
     if not target.exists() or not target.is_dir():
-        return {"ok": False, "message": "Категорію не знайдено."}
+        return {"ok": False, "message": "Category not found."}
     images = []
     for file in sorted(target.iterdir(), key=lambda p: p.name.lower()):
         if file.suffix.lower() in {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"}:
@@ -336,12 +449,12 @@ def load_labels(root: Path):
 def load_model_for_analysis(root: Path):
     model_path = root / "model.keras"
     if not model_path.exists():
-        return None, "Модель `model.keras` не знайдено."
+        return None, "Model `model.keras` not found."
     try:
         import tensorflow as tf
         return tf.keras.models.load_model(model_path), None
     except Exception as exc:
-        return None, f"Не вдалося завантажити модель: {exc}"
+        return None, f"Failed to load model: {exc}"
 
 
 def release_keras_model(model):
@@ -392,12 +505,12 @@ def build_analysis_tree(labels: list[str], buckets: dict[str, list[dict]]):
 def analyze_folder(relative_folder: str, config: dict):
     root = samples_dir()
     if root is None:
-        return {"ok": False, "message": "Папку SAMPLES не знайдено."}
+        return {"ok": False, "message": "SAMPLES folder not found."}
     target = (root / relative_folder).resolve()
     if root.resolve() not in target.parents and target != root.resolve():
-        return {"ok": False, "message": "Некоректний шлях."}
+        return {"ok": False, "message": "Invalid path."}
     if not target.exists() or not target.is_dir():
-        return {"ok": False, "message": "Категорію не знайдено."}
+        return {"ok": False, "message": "Category not found."}
 
     model = None
     try:
@@ -408,14 +521,14 @@ def analyze_folder(relative_folder: str, config: dict):
             return {"ok": False, "message": err}
         labels = load_labels(Path(STATE.dataset_path))
         if not labels:
-            return {"ok": False, "message": "Не знайдено Labels.txt для категорій."}
+            return {"ok": False, "message": "Labels.txt for categories not found."}
 
         img_dim = int(config.get("ImgDim", 100))
         colour = str(config.get("Colour", "RGB"))
         batch_size = max(1, int(config.get("BatchSize", 16)))
         images = list_images(relative_folder).get("images", [])
         if not images:
-            return {"ok": True, "folder": relative_folder, "tree": [], "images": [], "message": "Немає зображень для аналізу."}
+            return {"ok": True, "folder": relative_folder, "tree": [], "images": [], "message": "No images available for analysis."}
 
         buckets: dict[str, list[dict]] = {}
         items = []
@@ -474,12 +587,12 @@ def analyze_folder(relative_folder: str, config: dict):
                     batch_files = []
 
             with STATE_LOCK:
-                STATE.progress = f"Аналіз: {min(index, total)}/{total}"
+                STATE.progress = f"Analysis: {min(index, total)}/{total}"
                 STATE.progress_value = int((min(index, total) / total) * 100)
                 STATE.analysis = {
                     "ok": True,
                     "folder": relative_folder,
-                    "message": "Аналіз триває...",
+                    "message": "Analysis in progress...",
                     "predictions": buckets,
                     "tree": build_analysis_tree(labels, buckets),
                     "items": items,
@@ -488,7 +601,7 @@ def analyze_folder(relative_folder: str, config: dict):
         return {
             "ok": True,
             "folder": relative_folder,
-            "message": "Аналіз завершено",
+            "message": "Analysis completed",
             "predictions": buckets,
             "tree": build_analysis_tree(labels, buckets),
             "items": items,
@@ -510,19 +623,19 @@ def select_dataset_folder():
         from tkinter import Tk, filedialog
     except Exception as exc:
         log_event(f"[select_dataset] tkinter error: {exc}")
-        return {"ok": False, "message": f"Tkinter недоступний: {exc}"}
+        return {"ok": False, "message": f"Tkinter unavailable: {exc}"}
 
     root = Tk()
     root.withdraw()
     root.attributes("-topmost", True)
-    folder = filedialog.askdirectory(title="Виберіть папку датасету")
+    folder = filedialog.askdirectory(title="Select dataset folder")
     root.destroy()
     if not folder:
         log_event("[select_dataset] cancelled")
-        return {"ok": False, "message": "Папку не вибрано."}
+        return {"ok": False, "message": "No folder selected."}
     with STATE_LOCK:
         STATE.dataset_path = folder
-        STATE.status = "Папку вибрано"
+        STATE.status = "Folder selected"
     log_event(f"[select_dataset] selected={folder}")
     return {"ok": True, "dataset_path": folder, "state": state_dict()}
 
@@ -533,12 +646,12 @@ def start_training(config):
     with STATE_LOCK:
         if STATE.busy:
             log_event("[start_training] rejected busy")
-            return {"ok": False, "message": "Навчання вже запущене."}
+            return {"ok": False, "message": "Training is already running."}
         if not STATE.dataset_path:
             log_event("[start_training] rejected no dataset_path")
-            return {"ok": False, "message": "Спочатку виберіть папку з датасетом."}
+            return {"ok": False, "message": "Select the dataset folder first."}
         STATE.busy = True
-        STATE.status = "Запуск навчання..."
+        STATE.status = "Starting training..."
         STATE.progress = ""
         STATE.progress_value = 0
         STATE.eta = ""
@@ -551,7 +664,7 @@ def start_training(config):
         try:
             log_event("[worker] initializing training pipeline")
             with STATE_LOCK:
-                STATE.progress = "Підготовка даних..."
+                STATE.progress = "Preparing data..."
                 STATE.progress_value = 10
             def progress_cb(message: str, value: int | None = None, meta: dict | None = None):
                 eta_text = ""
@@ -586,9 +699,9 @@ def start_training(config):
                     STATE.eta = eta_text
                     if isinstance(meta, dict):
                         if meta.get("epoch") and meta.get("epochs"):
-                            STATE.epoch_info = f"Епоха {meta.get('epoch')}/{meta.get('epochs')}"
+                            STATE.epoch_info = f"Epoch {meta.get('epoch')}/{meta.get('epochs')}"
                         elif meta.get("phase") == "done":
-                            STATE.epoch_info = "Готово"
+                            STATE.epoch_info = "Done"
                     if metrics is not None:
                         STATE.metrics = metrics
                 log_event(f"[progress] {message}")
@@ -596,16 +709,16 @@ def start_training(config):
             result = train_model.train(STATE.dataset_path, config, progress_cb=progress_cb)
             with STATE_LOCK:
                 STATE.last_result = result
-                STATE.status = "Навчання завершено"
-                STATE.progress = json.dumps(sanitize_jsonable(result), ensure_ascii=False)
+                STATE.status = "Training completed"
+                STATE.progress = "Training completed. Open Charts/Analysis to inspect model quality."
                 STATE.progress_value = 100
-                STATE.eta = "Готово"
+                STATE.eta = "Done"
                 log_event(f"[worker] success result={result}")
         except Exception as exc:
             tb = traceback.format_exc()
             with STATE_LOCK:
-                STATE.status = f"Помилка: {exc}"
-                STATE.progress = f"Помилка: {exc}"
+                STATE.status = f"Error: {exc}"
+                STATE.progress = f"Error: {exc}"
                 STATE.progress_value = 0
                 STATE.eta = ""
             log_event(f"[worker] error: {exc}")
@@ -618,15 +731,15 @@ def start_training(config):
     try:
         threading.Thread(target=worker, daemon=True).start()
         log_event("[start_training] thread started")
-        return {"ok": True, "message": "Навчання запущене у фоновому режимі."}
+        return {"ok": True, "message": "Training started in background."}
     except Exception as exc:
         with STATE_LOCK:
             STATE.busy = False
-            STATE.status = f"Помилка старту навчання: {exc}"
-            STATE.progress = f"Помилка старту навчання: {exc}"
+            STATE.status = f"Training start error: {exc}"
+            STATE.progress = f"Training start error: {exc}"
             STATE.progress_value = 0
         log_event(f"[start_training] thread start failed: {exc}")
-        return {"ok": False, "message": f"Не вдалося запустити навчання: {exc}"}
+        return {"ok": False, "message": f"Failed to start training: {exc}"}
 
 
 def start_analysis(payload):
@@ -635,12 +748,12 @@ def start_analysis(payload):
     log_event(f"[start_analysis] request folder={folder} config={config}")
     with STATE_LOCK:
         if STATE.busy:
-            return {"ok": False, "message": "Зараз зайнято іншим процесом."}
+            return {"ok": False, "message": "Busy with another process right now."}
         if not STATE.dataset_path:
-            return {"ok": False, "message": "Спочатку виберіть папку з датасетом."}
+            return {"ok": False, "message": "Select the dataset folder first."}
         STATE.busy = True
-        STATE.status = "Запуск аналізу..."
-        STATE.progress = "Підготовка аналізу..."
+        STATE.status = "Starting analysis..."
+        STATE.progress = "Preparing analysis..."
         STATE.progress_value = 0
         STATE.analysis = None
 
@@ -649,15 +762,15 @@ def start_analysis(payload):
             result = analyze_folder(folder, config)
             with STATE_LOCK:
                 STATE.analysis = result if result.get("ok") else None
-                STATE.status = result.get("message", "Аналіз завершено")
+                STATE.status = result.get("message", "Analysis completed")
                 STATE.progress = result.get("message", "")
                 STATE.progress_value = 100 if result.get("ok") else 0
             log_event(f"[worker-analysis] result ok={result.get('ok')}")
         except Exception as exc:
             tb = traceback.format_exc()
             with STATE_LOCK:
-                STATE.status = f"Помилка аналізу: {exc}"
-                STATE.progress = f"Помилка аналізу: {exc}"
+                STATE.status = f"Analysis error: {exc}"
+                STATE.progress = f"Analysis error: {exc}"
                 STATE.progress_value = 0
             log_event(f"[worker-analysis] error: {exc}")
             log_event(tb)
@@ -667,13 +780,13 @@ def start_analysis(payload):
             log_event("[worker-analysis] finished")
 
     threading.Thread(target=worker, daemon=True).start()
-    return {"ok": True, "message": "Аналіз запущено."}
+    return {"ok": True, "message": "Analysis started."}
 
 
 def clear_analysis():
     with STATE_LOCK:
         STATE.analysis = None
-        STATE.status = "Аналіз скинуто"
+        STATE.status = "Analysis reset"
         STATE.progress = ""
         STATE.progress_value = 0
     log_event("[clear_analysis] reset")
@@ -719,14 +832,14 @@ def restart_server_process():
             os._exit(0)
 
     threading.Thread(target=_restart, daemon=True).start()
-    return {"ok": True, "message": "Сервер перезапускається."}
+    return {"ok": True, "message": "Server is restarting."}
 
 
 def metric_reports():
     with STATE_LOCK:
         base = Path(STATE.dataset_path) if STATE.dataset_path else None
     if base is None:
-        return {"ok": False, "message": "Папку моделі не вибрано."}
+        return {"ok": False, "message": "Model folder not selected."}
     candidates = [
         base / "metric_learning_analysis",
         base / "feature_analysis",
@@ -758,17 +871,17 @@ def chart_points(values):
 def delete_image(relative_path: str):
     root = samples_dir()
     if root is None:
-        return {"ok": False, "message": "Папку SAMPLES не знайдено."}
+        return {"ok": False, "message": "SAMPLES folder not found."}
     target = (root / relative_path).resolve()
     root_resolved = root.resolve()
     if target == root_resolved or root_resolved not in target.parents:
-        return {"ok": False, "message": "Некоректний шлях."}
+        return {"ok": False, "message": "Invalid path."}
     if not target.exists() or not target.is_file():
-        return {"ok": False, "message": "Файл не знайдено."}
+        return {"ok": False, "message": "File not found."}
     try:
         target.unlink()
     except Exception as exc:
-        return {"ok": False, "message": f"Не вдалося видалити файл: {exc}"}
+        return {"ok": False, "message": f"Failed to delete file: {exc}"}
 
     with STATE_LOCK:
         if STATE.analysis and STATE.analysis.get("predictions"):
@@ -783,13 +896,13 @@ def delete_image(relative_path: str):
                 labels = load_labels(Path(STATE.dataset_path))
                 STATE.analysis["tree"] = build_analysis_tree(labels, preds)
     log_event(f"[delete_image] deleted={relative_path}")
-    return {"ok": True, "message": "Картинку видалено.", "state": state_dict()}
+    return {"ok": True, "message": "Image deleted.", "state": state_dict()}
 
 
 def import_remote_archive(data: bytes, archive_name: str = "upload.zip"):
     if not data:
-        return {"ok": False, "message": "Порожній архів."}
-    target = (BASE_DIR / "Loader").resolve()
+        return {"ok": False, "message": "Empty archive."}
+    target = (APP_ROOT / "Loader").resolve()
     target.mkdir(parents=True, exist_ok=True)
     temp_zip = target / archive_name
     temp_zip.write_bytes(data)
@@ -816,15 +929,15 @@ def import_remote_archive(data: bytes, archive_name: str = "upload.zip"):
     with STATE_LOCK:
         STATE.dataset_path = str(target)
         STATE.use_loader_path = True
-        STATE.status = "Архів завантажено"
+        STATE.status = "Archive uploaded"
         STATE.progress = f"Loader: {target.as_posix()}"
     log_event(f"[remote-upload] extracted to {target}")
     sample_listing = [p.name for p in list(target.iterdir())[:20]]
-    return {"ok": True, "message": "Архів завантажено і розпаковано.", "loader": target.as_posix(), "items": sample_listing, "state": state_dict()}
+    return {"ok": True, "message": "Archive uploaded and extracted.", "loader": target.as_posix(), "items": sample_listing, "state": state_dict()}
 
 
 def loader_info():
-    loader = (BASE_DIR / "Loader").resolve()
+    loader = (APP_ROOT / "Loader").resolve()
     exists = loader.exists() and loader.is_dir()
     def has_model_file(path: Path) -> bool:
         model_names = {"model.keras", "best_model.keras", "model.h5", "best_model.h5"}
@@ -861,33 +974,33 @@ def loader_info():
 
 
 def delete_loader_item(relative_path: str):
-    loader = (BASE_DIR / "Loader").resolve()
+    loader = (APP_ROOT / "Loader").resolve()
     if not loader.exists() or not loader.is_dir():
-        return {"ok": False, "message": "Loader не знайдено."}
+        return {"ok": False, "message": "Loader not found."}
     target = (loader / relative_path).resolve()
     if target == loader or loader not in target.parents:
-        return {"ok": False, "message": "Некоректний шлях."}
+        return {"ok": False, "message": "Invalid path."}
     if not target.exists():
-        return {"ok": False, "message": "Файл або папку не знайдено."}
+        return {"ok": False, "message": "File or folder not found."}
     try:
         if target.is_dir():
             shutil.rmtree(target)
         else:
             target.unlink()
     except Exception as exc:
-        return {"ok": False, "message": f"Не вдалося видалити: {exc}"}
+        return {"ok": False, "message": f"Failed to delete: {exc}"}
     with STATE_LOCK:
         if Path(STATE.dataset_path).resolve() == target:
             STATE.dataset_path = str(loader)
-        STATE.status = "Елемент Loader видалено"
+        STATE.status = "Loader item deleted"
     log_event(f"[loader] deleted {relative_path}")
-    return {"ok": True, "message": "Елемент видалено.", "state": state_dict(), "loader": loader_info()}
+    return {"ok": True, "message": "Item deleted.", "state": state_dict(), "loader": loader_info()}
 
 
 def clear_loader():
-    loader = (BASE_DIR / "Loader").resolve()
+    loader = (APP_ROOT / "Loader").resolve()
     if not loader.exists():
-        return {"ok": True, "message": "Loader вже порожній.", "state": state_dict()}
+        return {"ok": True, "message": "Loader is already empty.", "state": state_dict()}
     for child in sorted(loader.iterdir(), key=lambda p: len(p.parts), reverse=True):
         try:
             if child.is_dir():
@@ -904,16 +1017,16 @@ def clear_loader():
         if Path(STATE.dataset_path).resolve() == loader:
             STATE.dataset_path = ""
         STATE.use_loader_path = False
-        STATE.status = "Loader очищено"
+        STATE.status = "Loader cleared"
     log_event(f"[loader] cleared {loader}")
-    return {"ok": True, "message": "Loader очищено.", "state": state_dict()}
+    return {"ok": True, "message": "Loader cleared.", "state": state_dict()}
 
 
 def export_loader():
-    loader = (BASE_DIR / "Loader").resolve()
+    loader = (APP_ROOT / "Loader").resolve()
     if not loader.exists() or not loader.is_dir():
-        return {"ok": False, "message": "Loader не знайдено."}
-    archive = BASE_DIR / "Loader_export.zip"
+        return {"ok": False, "message": "Loader not found."}
+    archive = APP_ROOT / "Loader_export.zip"
     if archive.exists():
         try:
             archive.unlink()
@@ -923,15 +1036,15 @@ def export_loader():
         for path in loader.rglob("*"):
             if path.is_file():
                 zf.write(path, path.relative_to(loader).as_posix())
-    return {"ok": True, "message": "Loader упаковано в ZIP.", "archive": archive.as_posix(), "state": state_dict()}
+    return {"ok": True, "message": "Loader packaged into ZIP.", "archive": archive.as_posix(), "state": state_dict()}
 
 
 def loader_export_path():
-    archive = BASE_DIR / "Loader_export.zip"
+    archive = APP_ROOT / "Loader_export.zip"
     if not archive.exists():
         res = export_loader()
         if not res.get("ok"):
-            return None, res.get("message", "Не вдалося створити архів.")
+            return None, res.get("message", "Failed to create archive.")
     return archive, None
 
 
@@ -1004,8 +1117,15 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/console":
             self._send(200, "text/html; charset=utf-8", CONSOLE_HTML.encode("utf-8"))
             return
+        if parsed.path == "/help.html":
+            self._send(200, "text/html; charset=utf-8", HELP_PATH.read_bytes())
+            return
         if parsed.path == "/api/state":
             body = json_body(state_dict())
+            self._send(body=body)
+            return
+        if parsed.path == "/api/history":
+            body = json_body(history_state())
             self._send(body=body)
             return
         if parsed.path == "/api/log":
@@ -1015,7 +1135,7 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/tree":
             root = samples_dir()
             if root is None:
-                self._send(body=json_body({"ok": False, "message": "Папку SAMPLES не знайдено."}))
+                self._send(body=json_body({"ok": False, "message": "SAMPLES folder not found."}))
                 return
             body = json_body({"ok": True, "tree": build_tree(root)})
             self._send(body=body)
@@ -1156,6 +1276,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     global SERVER, LOCAL_URL, LAN_URL, PUBLIC_URL
+    reset_log_file()
     sys.stdout = ConsoleStream()
     sys.stderr = ConsoleStream("[stderr] ")
     log_event(f"[main] start cwd={Path.cwd()} argv={sys.argv}")

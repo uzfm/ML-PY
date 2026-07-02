@@ -1,63 +1,245 @@
-# Instal.py
+from __future__ import annotations
 
+import shutil
 import subprocess
-import os
 import sys
-
-# Замініть "TenserflowML.py" на ваш файл, який ви хочете скомпілювати
-source_file = "TenserflowML.py"
-
-# Шлях до папки, де розташовані ваші файли
-current_directory = os.path.dirname(os.path.abspath(__file__))
-
-# Збільшення ліміту рекурсії
-sys.setrecursionlimit(5000)
-
-# Назва вихідного .exe файлу
-exe_name = "ML"
-# Ім'я файлу іконки
-icon_file = "AI.ico"
-
-# Перевірка наявності PyInstaller
-try:
-    
-    subprocess.run(["pyinstaller", "--version"], check=True)
-except FileNotFoundError:
-    print("PyInstaller не знайдено. Будь ласка, встановіть його за допомогою 'pip install pyinstaller'.")
-    sys.exit(1)
+from pathlib import Path
 
 
-# Перевірка наявності файлу іконки
-icon_path = os.path.abspath(icon_file)
-print(f"Шлях до файлу іконки: {icon_path}")
-if not os.path.exists(icon_path):
-    print(f"Файл іконки не знайдено: {icon_path}")
-    sys.exit(1)
-
-# Команда для компіляції за допомогою PyInstaller
-command = [
-    "pyinstaller",
-    "--name", exe_name,
-    "--onefile",
-    "--icon", icon_path,
-    "--exclude-module", "matplotlib",
-    source_file
+ROOT = Path(__file__).resolve().parent
+SOURCE_FILE = ROOT / "ML_Trainer_Launcher.py"
+SERVER_SOURCE_FILE = ROOT / "ML_Trainer_Server.py"
+ICON_FILE = ROOT / "AI.ico"
+EXE_NAME = "ML_Trainer_Launcher"
+SERVER_EXE_NAME = "ML_Trainer_Server"
+DIST_EXE = ROOT / "dist" / f"{EXE_NAME}.exe"
+DIST_SERVER_EXE = ROOT / "dist" / f"{SERVER_EXE_NAME}.exe"
+ROOT_EXE = ROOT / f"{EXE_NAME}.exe"
+DIST_DIR = ROOT / "dist"
+PACKAGE_FILES = [
+    "AI.ico",
+    "TenserflowML.py",
+    "embedding_analyzer.py",
+    "konvertToOnix.py",
+    "metric_learning.py",
+    "Predict.py",
+    "README.md",
+    "launcher_config.json",
 ]
+PACKAGE_DIRS = [
+    "my_project",
+]
+EXCLUDE_DIR_NAMES = {
+    "__pycache__",
+    ".git",
+    ".edge_launcher_profile",
+    "build",
+    "dist",
+}
+EXCLUDE_FILE_NAMES = {
+    "app.log",
+    "Loader_export.zip",
+    "startup.out.txt",
+    "startup.err.txt",
+}
 
-# Виведення команди для налагодження
-print(f"Команда для виконання: {command}")
 
-# Змінюємо поточний каталог на папку з файлами
-os.chdir(current_directory)
+def fail(message: str) -> None:
+    print(f"ERROR: {message}")
+    raise SystemExit(1)
 
-# Запускаємо команду та виводимо її результат
-result = subprocess.run(command, shell=True, capture_output=True, text=True)
-print("stdout:", result.stdout)
-print("stderr:", result.stderr)
 
-# Перевіряємо, чи виникла помилка
-if result.returncode != 0:
-    print("Помилка під час виконання команди:")
-    print(result.stderr)
-else:
-    print("Команда виконана успішно.")
+def run(command: list[str]) -> subprocess.CompletedProcess:
+    print("Running:", " ".join(command))
+    result = subprocess.run(
+        command,
+        cwd=str(ROOT),
+        text=True,
+        capture_output=True,
+    )
+    if result.stdout:
+        print(result.stdout)
+    if result.stderr:
+        print(result.stderr)
+    if result.returncode != 0:
+        fail(f"Command failed with exit code {result.returncode}")
+    return result
+
+
+def ensure_pyinstaller() -> None:
+    try:
+        run([sys.executable, "-m", "PyInstaller", "--version"])
+    except SystemExit:
+        fail("PyInstaller not found. Install it with: python -m pip install pyinstaller")
+
+
+def build_launcher() -> None:
+    if not SOURCE_FILE.exists():
+        fail(f"Source file not found: {SOURCE_FILE}")
+    if not ICON_FILE.exists():
+        fail(f"Icon file not found: {ICON_FILE}")
+
+    spec_file = ROOT / f"{EXE_NAME}.spec"
+    if spec_file.exists():
+        spec_file.unlink()
+
+    run([sys.executable, "-m", "py_compile", str(SOURCE_FILE)])
+    run(
+        [
+            sys.executable,
+            "-m",
+            "PyInstaller",
+            "--clean",
+            "--onefile",
+            "--noconsole",
+            "--name",
+            EXE_NAME,
+            "--icon",
+            ICON_FILE.name,
+            SOURCE_FILE.name,
+        ]
+    )
+
+    if not DIST_EXE.exists():
+        fail(f"Build finished but EXE was not created: {DIST_EXE}")
+    shutil.copy2(DIST_EXE, ROOT_EXE)
+    print(f"OK: launcher EXE created: {ROOT_EXE}")
+
+
+def build_server() -> None:
+    if not SERVER_SOURCE_FILE.exists():
+        fail(f"Server source file not found: {SERVER_SOURCE_FILE}")
+    spec_file = ROOT / f"{SERVER_EXE_NAME}.spec"
+    if spec_file.exists():
+        spec_file.unlink()
+
+    run([sys.executable, "-m", "py_compile", str(SERVER_SOURCE_FILE)])
+    run(
+        [
+            sys.executable,
+            "-m",
+            "PyInstaller",
+            "--clean",
+            "--onefile",
+            "--console",
+            "--name",
+            SERVER_EXE_NAME,
+            "--icon",
+            ICON_FILE.name,
+            "--hidden-import",
+            "tensorflow",
+            "--hidden-import",
+            "keras",
+            "--hidden-import",
+            "sklearn",
+            "--hidden-import",
+            "PIL",
+            "--hidden-import",
+            "matplotlib",
+            "--hidden-import",
+            "tf2onnx",
+            SERVER_SOURCE_FILE.name,
+        ]
+    )
+    if not DIST_SERVER_EXE.exists():
+        fail(f"Build finished but server EXE was not created: {DIST_SERVER_EXE}")
+    print(f"OK: server EXE created: {DIST_SERVER_EXE}")
+
+
+def ignore_package_noise(directory: str, names: list[str]) -> set[str]:
+    ignored = set()
+    for name in names:
+        path = Path(directory) / name
+        if name in EXCLUDE_DIR_NAMES or name in EXCLUDE_FILE_NAMES:
+            ignored.add(name)
+        elif name.endswith((".pyc", ".pyo", ".tmp", ".log")):
+            ignored.add(name)
+        elif path.is_dir() and name in {"Loader"}:
+            ignored.add(name)
+    return ignored
+
+
+def copy_file_if_exists(name: str) -> None:
+    src = ROOT / name
+    if not src.exists():
+        print(f"SKIP: missing optional file {name}")
+        return
+    shutil.copy2(src, DIST_DIR / name)
+
+
+def copy_dir_clean(name: str) -> None:
+    src = ROOT / name
+    dst = DIST_DIR / name
+    if not src.exists():
+        print(f"SKIP: missing optional folder {name}")
+        return
+    if dst.exists():
+        try:
+            shutil.rmtree(dst)
+        except PermissionError:
+            fail(f"Cannot update {dst}. Stop the local server/close app windows and run Instal.py again.")
+    shutil.copytree(src, dst, ignore=ignore_package_noise)
+
+
+def copy_portable_python_if_available() -> None:
+    if DIST_SERVER_EXE.exists():
+        print("OK: server EXE is included; portable Python folder is not required.")
+        return
+    for folder_name in ["python", "portable_python", "runtime", "Python39", "Python310", "Python311", "Python312"]:
+        src = ROOT / folder_name
+        if (src / "python.exe").exists():
+            dst = DIST_DIR / "python"
+            if dst.exists():
+                shutil.rmtree(dst)
+            print(f"Copying portable Python: {src} -> {dst}")
+            shutil.copytree(src, dst, ignore=ignore_package_noise)
+            return
+    print("WARNING: portable Python folder was not found.")
+    print("         dist will work on this PC with installed Python, but another PC needs dist\\python\\python.exe.")
+
+
+def prepare_dist_package() -> None:
+    print("Preparing portable dist folder...")
+    if not DIST_DIR.exists():
+        DIST_DIR.mkdir(parents=True)
+
+    for name in [".edge_launcher_profile", "startup.out.txt", "startup.err.txt", "Loader_export.zip"]:
+        target = DIST_DIR / name
+        if target.is_dir():
+            try:
+                shutil.rmtree(target)
+            except PermissionError:
+                fail(f"Cannot remove {target}. Close launcher/app windows and run Instal.py again.")
+        elif target.exists():
+            try:
+                target.unlink()
+            except PermissionError:
+                fail(f"Cannot remove {target}. Close launcher/app windows and run Instal.py again.")
+
+    for name in PACKAGE_FILES:
+        copy_file_if_exists(name)
+    if ROOT_EXE.exists():
+        shutil.copy2(ROOT_EXE, DIST_DIR / ROOT_EXE.name)
+    elif DIST_EXE.exists():
+        shutil.copy2(DIST_EXE, DIST_DIR / DIST_EXE.name)
+    else:
+        fail("Launcher EXE is missing after build.")
+    for name in PACKAGE_DIRS:
+        copy_dir_clean(name)
+    copy_portable_python_if_available()
+
+    print(f"OK: portable folder is ready: {DIST_DIR}")
+
+
+def main() -> int:
+    print("ML Trainer Launcher build")
+    print(f"Project folder: {ROOT}")
+    ensure_pyinstaller()
+    build_launcher()
+    build_server()
+    prepare_dist_package()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
