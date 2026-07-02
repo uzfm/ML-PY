@@ -14,9 +14,19 @@
     h1,h2 { margin:0 0 12px; }
     label { display:block; font-size:13px; color:var(--muted); margin:12px 0 6px; }
     input, select, button { width:100%; box-sizing:border-box; border-radius:12px; border:1px solid rgba(255,255,255,.12); background:#0f141b; color:var(--text); padding:12px; }
-    button { cursor:pointer; font-weight:600; }
+    button { cursor:pointer; font-weight:600; transition: transform .08s ease, box-shadow .08s ease, background .15s ease, color .15s ease, border-color .15s ease; }
     button.primary { background:linear-gradient(135deg,var(--accent),var(--accent2)); border:none; color:#07111b; }
     button.secondary { margin-top:8px; }
+    button:hover { border-color:rgba(76,201,240,.35); }
+    button:active, button.pressed {
+      transform: translateY(1px) scale(0.99);
+      box-shadow: inset 0 2px 8px rgba(0,0,0,.22);
+      filter: brightness(1.05);
+    }
+    button:focus-visible {
+      outline: 2px solid rgba(76,201,240,.7);
+      outline-offset: 2px;
+    }
     .status { padding:12px; background:#0f141b; border-radius:12px; min-height:48px; white-space:pre-wrap; }
     .monitor-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-top:12px; }
     .monitor { padding:10px 12px; border-radius:12px; background:#05070a; border:1px solid rgba(255,255,255,.08); }
@@ -29,19 +39,19 @@
     .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
     .small { color:var(--muted); font-size:13px; }
     .link-bar {
-      display:flex;
-      gap:8px;
-      flex-wrap:wrap;
-      align-items:center;
+      display:grid;
+      grid-template-columns:repeat(2, minmax(0, 1fr));
+      gap:12px;
       margin-top:8px;
-      padding:10px;
+    }
+    .link-group {
+      padding:12px;
       background:#0f141b;
       border:1px solid rgba(255,255,255,.08);
       border-radius:12px;
     }
     .link-box {
-      flex:1;
-      min-width:260px;
+      width:100%;
       padding:10px 12px;
       border-radius:10px;
       background:#05070a;
@@ -52,23 +62,83 @@
       overflow:auto;
     }
     .link-stack { display:grid; gap:8px; }
+    .link-inline {
+      display:grid;
+      grid-template-columns:minmax(0, 1fr) auto;
+      gap:8px;
+      align-items:end;
+    }
+    .link-actions {
+      display:grid;
+      grid-template-columns:repeat(2, minmax(0, 1fr));
+      gap:8px;
+    }
+    .link-actions button {
+      width:100%;
+      padding:9px 12px;
+      font-size:12px;
+      border-radius:10px;
+      margin-top:0;
+      white-space:nowrap;
+    }
+    .link-actions button#uploadZipBtn,
+    .link-actions button#exportLoaderBtn {
+      grid-column:1 / -1;
+    }
     .pill { display:inline-block; padding:4px 10px; border-radius:999px; background:rgba(76,201,240,.15); color:var(--accent); font-size:12px; }
     .tabs {
       position: sticky;
-      top: -2px;
+      top: -12px;
       z-index: 30;
       display:flex;
-      gap:8px;
-      margin:0 0 12px 0;
-      padding:10px;
-      background:rgba(22,27,34,.98);
+      gap:6px;
+      margin:0 0 -2px 0;
+      padding:10px 10px 0;
+      background:linear-gradient(180deg, rgba(27,33,43,.98), rgba(18,23,31,.98));
       border:1px solid rgba(255,255,255,.08);
-      border-radius:14px;
-      backdrop-filter: blur(10px);
+      border-bottom:none;
+      border-radius:16px 16px 0 0;
+      backdrop-filter: blur(12px);
+      box-shadow:0 14px 30px rgba(0,0,0,.18);
     }
-    .tab { flex:1; }
-    .panel { display:none; min-height:0; overflow:auto; max-height:calc(100vh - 150px); padding-right:6px; padding-top:4px; }
-    .panel.active { display:block; }
+    .tab {
+      flex:1;
+      margin:0;
+      padding:12px 14px 13px;
+      border-radius:12px 12px 0 0;
+      border:1px solid rgba(255,255,255,.08);
+      border-bottom:none;
+      background:rgba(15,20,27,.72);
+      color:var(--muted);
+      font-weight:700;
+      letter-spacing:.01em;
+      transition: transform .15s ease, background .15s ease, color .15s ease, box-shadow .15s ease;
+      position:relative;
+      top:1px;
+    }
+    .tab:hover {
+      background:rgba(24,31,41,.95);
+      color:var(--text);
+      transform:translateY(-1px);
+    }
+    .tab.active {
+      background:linear-gradient(180deg, #20283a 0%, #151b26 100%);
+      color:#ffffff;
+      border-color:rgba(76,201,240,.35);
+      box-shadow:0 -1px 0 rgba(76,201,240,.35), 0 10px 20px rgba(0,0,0,.25);
+      z-index:2;
+    }
+    .tab:active { transform: translateY(1px); }
+    .panel { display:none; min-height:0; overflow:visible; max-height:none; padding-right:0; padding-top:4px; }
+    .panel.active {
+      display:block;
+      background:rgba(22,27,34,.94);
+      border:1px solid rgba(255,255,255,.08);
+      border-top:none;
+      border-radius:0 0 16px 16px;
+      padding:12px 14px 14px;
+      box-shadow:0 20px 60px rgba(0,0,0,.25);
+    }
     .chart-grid {
       display:grid;
       grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -81,9 +151,9 @@
       border-radius:14px;
       padding:14px;
     }
-    .metric-gallery { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:16px; }
-    .metric-card { background:#05070a; border:1px solid rgba(255,255,255,.08); border-radius:14px; padding:12px; }
-    .metric-card img { width:100%; height:auto; display:block; border-radius:10px; }
+    .metric-gallery { display:flex; flex-direction:column; gap:18px; }
+    .metric-card { background:#05070a; border:1px solid rgba(255,255,255,.08); border-radius:14px; padding:14px; }
+    .metric-card img { width:100%; max-width:100%; height:auto; display:block; border-radius:10px; }
     .priority-grid { display:grid; gap:14px; }
     .prio { border:1px solid rgba(255,255,255,.08); border-radius:14px; padding:12px; background:rgba(5,7,10,.72); }
     .prio h3 { margin:0 0 10px; font-size:16px; color:#ffffff; }
@@ -100,9 +170,9 @@
     .tile { background:#05070a; border:1px solid rgba(255,255,255,.08); border-radius:12px; overflow:hidden; cursor:pointer; position:relative; }
     .tile.selected { outline:3px solid var(--accent); box-shadow:0 0 0 2px rgba(76,201,240,.15); }
     .tile img { width:100%; height:150px; object-fit:cover; display:block; }
-    .analysis-layout { display:grid; grid-template-columns: 320px minmax(0, 1fr); gap:16px; height:calc(100vh - 250px); }
+    .analysis-layout { display:grid; grid-template-columns: 320px minmax(0, 1fr); gap:16px; min-height:0; }
     .analysis-sidebar { min-width:0; }
-    .analysis-main { min-width:0; overflow:auto; }
+    .analysis-main { min-width:0; overflow:visible; }
     .mosaic { padding-right:8px; }
     .analysis-toolbar {
       display:grid;
@@ -145,7 +215,10 @@
         </div>
         <input id="datasetPicker" type="file" webkitdirectory directory multiple hidden />
         <div class="small" style="margin-top:8px;">Для віддаленого входу просто впишіть шлях на сервері вручну і натисніть `Зберегти`. Кнопка `Локально` відкриває діалог тільки на серверному ПК.</div>
-        <button id="saveBtn" class="secondary" style="margin-top:14px" onclick="saveSettings()">Зберегти</button>
+        <div class="link-actions" style="margin-top:14px;">
+          <button id="saveBtn" class="secondary" onclick="saveSettings()">Зберегти</button>
+          <button id="releaseModelBtn" class="secondary" onclick="restartServer()">Перезапустити сервер</button>
+        </div>
       </div>
       <div class="card">
         <div class="tabs">
@@ -157,6 +230,23 @@
         </div>
         <div id="panelTraining" class="panel active">
           <h2>Статус</h2>
+          <div class="prio" style="margin-bottom:12px;">
+            <h3>Режим навчання</h3>
+            <div class="prio-grid">
+              <div class="full">
+                <label style="margin-top:0">TrainingMode</label>
+                <select id="trainingMode" onchange="applyTrainingMode(this.value)">
+                  <option value="quick">Швидке навчання</option>
+                  <option value="normal" selected>Нормальне навчання</option>
+                  <option value="accurate">Точне навчання</option>
+                  <option value="user">User навчання</option>
+                </select>
+              </div>
+              <div class="full small" id="trainingModeHint" style="margin-top:2px;">
+                Нормальний режим: збалансовані налаштування між швидкістю та точністю.
+              </div>
+            </div>
+          </div>
           <div class="priority-grid" style="margin-bottom:12px; grid-template-columns:repeat(2, minmax(0, 1fr))">
             <div class="prio">
               <h3>Дії навчання</h3>
@@ -170,7 +260,7 @@
                 <div><label style="margin-top:0">ImgDim</label><input id="imgDim" type="number" value="100" /></div>
                 <div><label style="margin-top:0">ValidSplit</label><input id="validSplit" type="text" value="0.1" /></div>
                 <div><label style="margin-top:0">Colour</label><select id="colour"><option>RGB</option><option>GRAY</option></select></div>
-                <div><label style="margin-top:0">ChooseModeMl</label><select id="mode"><option>ResNet50</option><option>ModelInst1</option><option>ModelInst</option></select></div>
+                <div><label style="margin-top:0">ChooseModeMl</label><select id="mode"><option value="FastCNN">Швидка</option><option value="BalancedCNN">Збалансована</option><option value="ComplexCNN">Складна</option></select></div>
                 <div class="full"><label style="margin-top:0">Device</label><input id="device" type="text" value="C2S10" /></div>
               </div>
             </div>
@@ -268,37 +358,48 @@
           <div class="small">Локальні та зовнішні адреси доступу до програми.</div>
           <div style="height:12px"></div>
           <div class="link-bar">
-            <div class="link-stack" style="min-width:0; flex:1;">
-              <div class="small">Поточний LAN-лінк (8000)</div>
-              <div id="lanLink" class="link-box">Завантаження...</div>
-              <div class="small">Поточний Public-лінк (400)</div>
-              <div id="publicLink" class="link-box">Завантаження...</div>
-              <div style="height:4px"></div>
-              <div class="small">Remote upload ZIP у `Loader` поруч із програмою на сервері</div>
-              <input id="remoteZip" type="file" accept=".zip" style="padding:10px; background:#05070a;" />
+            <div class="link-group">
+              <div class="small" style="margin-bottom:6px;">LAN</div>
+              <div class="link-inline">
+                <div id="lanLink" class="link-box">Завантаження...</div>
+                <button id="copyLinkBtn" class="secondary" onclick="copyLanLink()" style="width:auto; padding:9px 12px;">Copy LAN</button>
+              </div>
+            </div>
+            <div class="link-group">
+              <div class="small" style="margin-bottom:6px;">Public</div>
+              <div class="link-inline">
+                <div id="publicLink" class="link-box">Завантаження...</div>
+                <button id="copyPublicBtn" class="secondary" onclick="copyPublicLink()" style="width:auto; padding:9px 12px;">Copy Public</button>
+              </div>
+            </div>
+            <div class="link-group" style="grid-column:1 / -1;">
+              <div class="small" style="margin-bottom:6px;">Завантаження та Loader</div>
+              <div class="small">Remote upload ZIP у Loader</div>
+              <input id="remoteZip" type="file" accept=".zip" style="padding:8px 10px; background:#05070a; font-size:12px;" />
               <div style="height:8px"></div>
               <div class="progress-shell"><div class="progress-bar" id="uploadProgressBar"></div></div>
               <div class="small" id="uploadProgressText" style="margin-top:6px;">Готово до завантаження</div>
               <div style="height:10px"></div>
               <div class="small">Loader tree</div>
-              <div id="loaderTree" class="tree" style="height:320px;">Перевірка...</div>
+              <div id="loaderTree" class="tree" style="height:260px;">Перевірка...</div>
               <div style="height:10px"></div>
-              <div class="small">Вибрана модель / шлях</div>
+              <div class="small">Selected model / path</div>
               <div id="loaderSelected" class="link-box">Нічого не вибрано</div>
-            </div>
-            <div style="display:grid; gap:8px;">
-              <button id="copyLinkBtn" class="secondary" onclick="copyLanLink()" style="width:auto; padding:8px 12px; font-size:12px; border-radius:999px;">Copy LAN</button>
-              <button id="copyPublicBtn" class="secondary" onclick="copyPublicLink()" style="width:auto; padding:8px 12px; font-size:12px; border-radius:999px;">Copy Public</button>
-              <button id="uploadZipBtn" class="secondary" onclick="uploadRemoteZip()" style="width:auto; padding:8px 12px; font-size:12px; border-radius:999px;">Upload ZIP</button>
-              <button id="exportLoaderBtn" class="secondary" onclick="exportLoaderZip()" style="width:auto; padding:8px 12px; font-size:12px; border-radius:999px;">Вигрузити модель</button>
-              <button id="clearLoaderBtn" class="secondary" onclick="clearLoader()" style="width:auto; padding:8px 12px; font-size:12px; border-radius:999px;">Очистити Loader</button>
-              <button id="deleteLoaderBtn" class="secondary" onclick="deleteSelectedLoaderItem()" style="width:auto; padding:8px 12px; font-size:12px; border-radius:999px;">Видалити вибране</button>
+              <div style="height:8px"></div>
+              <div class="link-actions">
+                <button id="uploadZipBtn" class="secondary" onclick="uploadRemoteZip()">Upload ZIP</button>
+                <button id="exportLoaderBtn" class="secondary" onclick="exportLoaderZip()">Вигрузити модель</button>
+                <button id="clearLoaderBtn" class="secondary" onclick="clearLoader()">Очистити Loader</button>
+                <button id="deleteLoaderBtn" class="secondary" onclick="deleteSelectedLoaderItem()">Видалити вибране</button>
+              </div>
             </div>
           </div>
         </div>
         <div id="panelCharts" class="panel">
           <h2>Графіки</h2>
-          <div class="small">Поки що тут підготовлено місце для графіків навчання та аналізу.</div>
+          <div class="small">Графіки навчання та аналізу. Вкладка оновлює звіти автоматично при відкритті.</div>
+          <div style="height:10px"></div>
+          <button class="secondary" onclick="refreshCharts()" style="width:auto; padding:8px 14px; border-radius:999px;">Оновити графіки</button>
           <div style="height:12px"></div>
           <div class="chart-grid">
             <div class="chart-box"><canvas id="chartLoss" width="520" height="260"></canvas></div>
@@ -362,7 +463,7 @@
         <div class="prio">
           <h3>ChooseModeMl</h3>
           <div class="small">Вибір архітектури або режиму моделі. Це впливає на швидкість, якість і сумісність із вашими звітами.</div>
-          <div class="small" style="margin-top:8px;">Рекомендація: залишайте `ResNet50`, якщо немає власної перевіреної причини міняти.</div>
+          <div class="small" style="margin-top:8px;">Рекомендація: `Швидка` для темпу, `Збалансована` для більшості задач, `Складна` якщо потрібна максимальна глибина.</div>
         </div>
         <div class="prio">
           <h3>Device</h3>
@@ -499,7 +600,128 @@
       document.getElementById('tabLinks').classList.toggle('active', name === 'links');
       document.getElementById('tabCharts').classList.toggle('active', name === 'charts');
       document.getElementById('tabConsole').classList.toggle('active', name === 'console');
-      if (name === 'charts') refreshCharts();
+      if (name === 'charts') {
+        refreshCharts();
+        loadMetricReports();
+      }
+    }
+
+    function applyTrainingMode(mode) {
+      const presets = {
+        quick: {
+          hint: 'Швидкий режим: швидкий ріст accuracy за рахунок слабшої регуляризації.',
+          values: {
+            learningRate: '0.0012',
+            weightDecay: '0.0001',
+            dropout1: '0.10',
+            dropout2: '0.20',
+            dropout3: '0.25',
+            l2: '0.0001',
+            monitorMetric: 'val_loss',
+            earlyPatience: 5,
+            reducePatience: 2,
+            reduceFactor: '0.35',
+            saveBestOnly: 'True',
+            restoreBestWeights: 'True',
+            useEfficientLoader: 'True',
+            maxBatchSize: 96,
+            maxImagesPerClass: 0,
+            efficientMinTotal: 3000,
+            efficientMinClass: 200,
+            autoBatchThreshold: 5000,
+            useMetricLearning: 'False',
+          },
+        },
+        normal: {
+          hint: 'Нормальний режим: стабільний баланс швидкості та точності.',
+          values: {
+            learningRate: '0.0008',
+            weightDecay: '0.001',
+            dropout1: '0.20',
+            dropout2: '0.30',
+            dropout3: '0.35',
+            l2: '0.0005',
+            monitorMetric: 'val_loss',
+            earlyPatience: 8,
+            reducePatience: 4,
+            reduceFactor: '0.5',
+            saveBestOnly: 'True',
+            restoreBestWeights: 'True',
+            useEfficientLoader: 'True',
+            maxBatchSize: 80,
+            maxImagesPerClass: 0,
+            efficientMinTotal: 6000,
+            efficientMinClass: 350,
+            autoBatchThreshold: 8000,
+            useMetricLearning: 'False',
+          },
+        },
+        accurate: {
+          hint: 'Точний режим: повільніше, але з більшим акцентом на якість.',
+          values: {
+            learningRate: '0.00035',
+            weightDecay: '0.0003',
+            dropout1: '0.15',
+            dropout2: '0.25',
+            dropout3: '0.30',
+            l2: '0.0005',
+            monitorMetric: 'val_loss',
+            earlyPatience: 12,
+            reducePatience: 6,
+            reduceFactor: '0.4',
+            saveBestOnly: 'True',
+            restoreBestWeights: 'True',
+            useEfficientLoader: 'True',
+            maxBatchSize: 64,
+            maxImagesPerClass: 0,
+            efficientMinTotal: 10000,
+            efficientMinClass: 600,
+            autoBatchThreshold: 12000,
+            useMetricLearning: 'False',
+          },
+        },
+        user: {
+          hint: 'User режим: використовуються ваші ручні налаштування без авто-перезапису.',
+          values: null,
+        },
+      };
+      const preset = presets[mode] || presets.normal;
+      const hint = document.getElementById('trainingModeHint');
+      if (hint) hint.textContent = preset.hint;
+      if (!preset.values) return;
+      const setValue = (id, value) => {
+        const el = document.getElementById(id);
+        if (el && value !== undefined && value !== null) el.value = value;
+      };
+      const v = preset.values;
+      setValue('learningRate', v.learningRate);
+      setValue('weightDecay', v.weightDecay);
+      setValue('dropout1', v.dropout1);
+      setValue('dropout2', v.dropout2);
+      setValue('dropout3', v.dropout3);
+      setValue('l2', v.l2);
+      setValue('monitorMetric', v.monitorMetric);
+      setValue('earlyPatience', v.earlyPatience);
+      setValue('reducePatience', v.reducePatience);
+      setValue('reduceFactor', v.reduceFactor);
+      setValue('saveBestOnly', v.saveBestOnly);
+      setValue('restoreBestWeights', v.restoreBestWeights);
+      setValue('useEfficientLoader', v.useEfficientLoader);
+      setValue('maxBatchSize', v.maxBatchSize);
+      setValue('maxImagesPerClass', v.maxImagesPerClass);
+      setValue('efficientMinTotal', v.efficientMinTotal);
+      setValue('efficientMinClass', v.efficientMinClass);
+      setValue('autoBatchThreshold', v.autoBatchThreshold);
+      setValue('useMetricLearning', v.useMetricLearning);
+    }
+
+    async function restartServer() {
+      try {
+        const res = await apiPost('/api/restart-server', {});
+        setStatus(res.ok ? 'Сервер перезапускається...' : 'Не вдалося перезапустити сервер');
+      } catch (err) {
+        setStatus('Restart error: ' + err.message);
+      }
     }
 
     function setProgress(value) {
@@ -815,6 +1037,7 @@
     async function loadMetricReports() {
       const gallery = document.getElementById('metricGallery');
       if (!gallery) return;
+      gallery.textContent = 'Завантаження звітів...';
       try {
         const res = await apiGet('/api/metric/reports');
         if (!res.ok) {
@@ -1301,6 +1524,7 @@
       setInterval(refreshState, 3000);
       setInterval(refreshLoaderInfo, 10000);
       showPanel('training');
+      loadMetricReports();
       loadTree();
     });
 

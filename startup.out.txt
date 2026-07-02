@@ -1,0 +1,62 @@
+⚙️  Scanning for available GPUs...
+✅ 1 GPU(s) detected:
+   🔋 GPU 1: NVIDIA GeForce RTX 3080
+🚀 Active GPU: NVIDIA GeForce RTX 3080
+[main] start cwd=E:\PROGRAM\ML PY STGS_HTML\my_project argv=['E:\\PROGRAM\\ML PY STGS_HTML\\my_project\\app.py']
+[load_settings] start
+[load_settings] ok dataset_path=E:/PROGRAM/DataSet/TestModelHTTP
+[main] server listen=0.0.0.0:8000
+[main] local=http://127.0.0.1:8000/
+[main] lan=http://192.168.0.21:8000/
+Open: http://127.0.0.1:8000/
+LAN: http://192.168.0.21:8000/
+[start_training] request config={'Device': 'C2S10', 'ChooseModeMl': 'ResNet50', 'BatchSize': 8, 'ValidSplit': '0.1', 'ImgDim': 64, 'Colour': 'RGB', 'Epochs': 1}
+[start_training] api entered
+[worker] start dataset_path=E:/PROGRAM/DataSet/TestModelHTTP
+[start_training] thread started
+[worker] initializing training pipeline
+[36m📦 Model Path      :  [34mE:/PROGRAM/DataSet/TestModelHTTP[0m
+[36m🖼️  Sample Images   : [34mE:/PROGRAM/DataSet/TestModelHTTP\SAMPLES[0m
+[36m🗂️  Root Directory  : [34mE:/PROGRAM/DataSet/TestModelHTTP[0m
+   📋 Adzuki: 500
+   📋 Black: 501
+   📋 Blight: 591
+   📋 Good: 657
+   📋 Heated: 214
+[36m📊 Dataset analysis:[0m
+   📈 Total images: 2463
+   📋 Largest class: 657 images
+[36m🔧 Efficient loader thresholds:[0m
+   📊 Total images: >10000
+   📋 Images per class: >1000
+   📦 Auto batch increase threshold: >15000
+[34m📁 Using STANDARD loading (small dataset)[0m
+[36m==================================================
+[32m                 📊 DATASET INFO 📊                 [0m
+[36m==================================================
+[33m🧠 [TRAIN SET]            [35m(calculating...)[0m
+[33m⚡ [TEST SET]             [35m(calculating...)[0m
+[36m🎨 [AUGMENTATION]         [32mSTRONG (flip, brightness, contrast, saturation, zoom)[0m
+[36m⚡ [LOADING]              [34mSTANDARD (in-memory)[0m
+[36m==================================================
+[36m🏗️  Fallback: creating standard classification model...[0m
+[33m📥 Attempting to load existing model...[0m
+[32m✅ Model successfully loaded with matching input/output configuration.[0m
+[32m✅ Embedding model created from layer 'dense': (None, 128)[0m
+[36m🔧 Setting up callbacks for training...[0m
+[32m✅ Callbacks configured:[0m
+   📊 ModelCheckpoint: saving best model (val_loss)
+   ⏱️  EarlyStopping: stop after 10 epochs without improvement
+   📉 ReduceLR: decrease LR by factor 0.5 after 5 epochs
+   🎯 Monitor: val_loss
+[36m🎯 Starting training with callbacks (Ctrl+C to abort)...[0m
+[33m⚙️  Training parameters:[0m
+   📊 Epochs: 1
+   📦 Batch Size: 8
+   🎯 Learning Rate: 0.0005
+   🛡️  Dropout: 0.4/0.6/0.7
+   🔄 L2 Regularization: 0.01
+[progress] Навчання розпочато
+[train] on_train_begin
+[progress] Epoch 1 почато
+[train] on_epoch_begin 1

@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, urlparse
 import subprocess
 import os
 import re
+import gc
 
 BASE_DIR = Path(__file__).resolve().parent
 if str(BASE_DIR) not in sys.path:
@@ -162,6 +163,7 @@ EXTERNAL_PORT = 400
 LOCAL_URL = ""
 LAN_URL = ""
 PUBLIC_URL = ""
+RESTART_REQUESTED = False
 
 
 def state_dict():
@@ -342,6 +344,23 @@ def load_model_for_analysis(root: Path):
         return None, f"Не вдалося завантажити модель: {exc}"
 
 
+def release_keras_model(model):
+    try:
+        if model is not None:
+            del model
+    except Exception:
+        pass
+    try:
+        import tensorflow as tf
+        tf.keras.backend.clear_session()
+    except Exception as exc:
+        log_event(f"[release_keras_model] clear_session skipped: {exc}")
+    try:
+        gc.collect()
+    except Exception as exc:
+        log_event(f"[release_keras_model] gc skipped: {exc}")
+
+
 def preprocess_image(path: Path, img_dim: int, colour: str):
     img = Image.open(path).convert("RGB")
     if colour != "RGB":
@@ -357,7 +376,7 @@ def preprocess_image(path: Path, img_dim: int, colour: str):
 
 def build_analysis_tree(labels: list[str], buckets: dict[str, list[dict]]):
     tree = []
-    for label in labels:
+    for label in dict.fromkeys(labels):
         imgs = buckets.get(label, [])
         if imgs:
             tree.append({
@@ -380,96 +399,102 @@ def analyze_folder(relative_folder: str, config: dict):
     if not target.exists() or not target.is_dir():
         return {"ok": False, "message": "Категорію не знайдено."}
 
-    model, err = load_model_for_analysis(Path(STATE.dataset_path))
-    if err:
-        return {"ok": False, "message": err}
-    labels = load_labels(Path(STATE.dataset_path))
-    if not labels:
-        return {"ok": False, "message": "Не знайдено Labels.txt для категорій."}
-
-    img_dim = int(config.get("ImgDim", 100))
-    colour = str(config.get("Colour", "RGB"))
-    batch_size = max(1, int(config.get("BatchSize", 16)))
-    images = list_images(relative_folder).get("images", [])
-    if not images:
-        return {"ok": True, "folder": relative_folder, "tree": [], "images": [], "message": "Немає зображень для аналізу."}
-
-    buckets: dict[str, list[dict]] = {}
-    items = []
-    batch_files = []
-    batch_arrays = []
-    total = len(images)
-    for index, img_info in enumerate(images, start=1):
-        rel = img_info["path"]
-        file_path = (root / rel).resolve()
-        try:
-            batch_arrays.append(preprocess_image(file_path, img_dim, colour)[0])
-            batch_files.append((img_info, rel))
-        except Exception as exc:
-            label = "__error__"
-            score = 0.0
-            buckets.setdefault(label, []).append({
-                "name": img_info["name"],
-                "path": rel,
-                "score": score,
-                "predicted": label,
-            })
-            items.append((index, total, img_info["name"], label, score))
-            log_event(f"[analyze] error on {rel}: {exc}")
-            continue
-
-        if len(batch_arrays) >= batch_size or index == total:
-            try:
-                batch_input = np.stack(batch_arrays, axis=0)
-                preds = model.predict(batch_input, verbose=0)
-                for (batch_img, batch_rel), pred in zip(batch_files, preds):
-                    idx = int(np.argmax(pred))
-                    label = labels[idx] if 0 <= idx < len(labels) else f"class_{idx}"
-                    score = float(np.max(pred))
-                    buckets.setdefault(label, []).append({
-                        "name": batch_img["name"],
-                        "path": batch_rel,
-                        "score": score,
-                        "predicted": label,
-                    })
-                    items.append((items.__len__() + 1, total, batch_img["name"], label, score))
-                    log_event(f"[analyze] {batch_img['name']} -> {label} ({score:.3f})")
-            except Exception as exc:
-                for batch_img, batch_rel in batch_files:
-                    label = "__error__"
-                    score = 0.0
-                    buckets.setdefault(label, []).append({
-                        "name": batch_img["name"],
-                        "path": batch_rel,
-                        "score": score,
-                        "predicted": label,
-                    })
-                    items.append((items.__len__() + 1, total, batch_img["name"], label, score))
-                log_event(f"[analyze] batch error: {exc}")
-            finally:
-                batch_arrays = []
-                batch_files = []
-
+    model = None
+    try:
         with STATE_LOCK:
-            STATE.progress = f"Аналіз: {min(index, total)}/{total}"
-            STATE.progress_value = int((min(index, total) / total) * 100)
-            STATE.analysis = {
-                "ok": True,
-                "folder": relative_folder,
-                "message": "Аналіз триває...",
-                "predictions": buckets,
-                "tree": build_analysis_tree(labels, buckets),
-                "items": items,
-            }
+            STATE.analysis = None
+        model, err = load_model_for_analysis(Path(STATE.dataset_path))
+        if err:
+            return {"ok": False, "message": err}
+        labels = load_labels(Path(STATE.dataset_path))
+        if not labels:
+            return {"ok": False, "message": "Не знайдено Labels.txt для категорій."}
 
-    return {
-        "ok": True,
-        "folder": relative_folder,
-        "message": "Аналіз завершено",
-        "predictions": buckets,
-        "tree": build_analysis_tree(labels, buckets),
-        "items": items,
-    }
+        img_dim = int(config.get("ImgDim", 100))
+        colour = str(config.get("Colour", "RGB"))
+        batch_size = max(1, int(config.get("BatchSize", 16)))
+        images = list_images(relative_folder).get("images", [])
+        if not images:
+            return {"ok": True, "folder": relative_folder, "tree": [], "images": [], "message": "Немає зображень для аналізу."}
+
+        buckets: dict[str, list[dict]] = {}
+        items = []
+        batch_files = []
+        batch_arrays = []
+        total = len(images)
+        for index, img_info in enumerate(images, start=1):
+            rel = img_info["path"]
+            file_path = (root / rel).resolve()
+            try:
+                batch_arrays.append(preprocess_image(file_path, img_dim, colour)[0])
+                batch_files.append((img_info, rel))
+            except Exception as exc:
+                label = "__error__"
+                score = 0.0
+                buckets.setdefault(label, []).append({
+                    "name": img_info["name"],
+                    "path": rel,
+                    "score": score,
+                    "predicted": label,
+                })
+                items.append((index, total, img_info["name"], label, score))
+                log_event(f"[analyze] error on {rel}: {exc}")
+                continue
+
+            if len(batch_arrays) >= batch_size or index == total:
+                try:
+                    batch_input = np.stack(batch_arrays, axis=0)
+                    preds = model.predict(batch_input, verbose=0)
+                    for (batch_img, batch_rel), pred in zip(batch_files, preds):
+                        idx = int(np.argmax(pred))
+                        label = labels[idx] if 0 <= idx < len(labels) else f"class_{idx}"
+                        score = float(np.max(pred))
+                        buckets.setdefault(label, []).append({
+                            "name": batch_img["name"],
+                            "path": batch_rel,
+                            "score": score,
+                            "predicted": label,
+                        })
+                        items.append((items.__len__() + 1, total, batch_img["name"], label, score))
+                        log_event(f"[analyze] {batch_img['name']} -> {label} ({score:.3f})")
+                except Exception as exc:
+                    for batch_img, batch_rel in batch_files:
+                        label = "__error__"
+                        score = 0.0
+                        buckets.setdefault(label, []).append({
+                            "name": batch_img["name"],
+                            "path": batch_rel,
+                            "score": score,
+                            "predicted": label,
+                        })
+                        items.append((items.__len__() + 1, total, batch_img["name"], label, score))
+                    log_event(f"[analyze] batch error: {exc}")
+                finally:
+                    batch_arrays = []
+                    batch_files = []
+
+            with STATE_LOCK:
+                STATE.progress = f"Аналіз: {min(index, total)}/{total}"
+                STATE.progress_value = int((min(index, total) / total) * 100)
+                STATE.analysis = {
+                    "ok": True,
+                    "folder": relative_folder,
+                    "message": "Аналіз триває...",
+                    "predictions": buckets,
+                    "tree": build_analysis_tree(labels, buckets),
+                    "items": items,
+                }
+
+        return {
+            "ok": True,
+            "folder": relative_folder,
+            "message": "Аналіз завершено",
+            "predictions": buckets,
+            "tree": build_analysis_tree(labels, buckets),
+            "items": items,
+        }
+    finally:
+        release_keras_model(model)
 
 
 def predicted_images(label: str):
@@ -590,9 +615,18 @@ def start_training(config):
                 STATE.busy = False
             log_event("[worker] finished")
 
-    threading.Thread(target=worker, daemon=True).start()
-    log_event("[start_training] thread started")
-    return {"ok": True, "message": "Навчання запущене у фоновому режимі."}
+    try:
+        threading.Thread(target=worker, daemon=True).start()
+        log_event("[start_training] thread started")
+        return {"ok": True, "message": "Навчання запущене у фоновому режимі."}
+    except Exception as exc:
+        with STATE_LOCK:
+            STATE.busy = False
+            STATE.status = f"Помилка старту навчання: {exc}"
+            STATE.progress = f"Помилка старту навчання: {exc}"
+            STATE.progress_value = 0
+        log_event(f"[start_training] thread start failed: {exc}")
+        return {"ok": False, "message": f"Не вдалося запустити навчання: {exc}"}
 
 
 def start_analysis(payload):
@@ -608,6 +642,7 @@ def start_analysis(payload):
         STATE.status = "Запуск аналізу..."
         STATE.progress = "Підготовка аналізу..."
         STATE.progress_value = 0
+        STATE.analysis = None
 
     def worker():
         try:
@@ -645,6 +680,48 @@ def clear_analysis():
     return {"ok": True, "state": state_dict()}
 
 
+def release_model_resources():
+    try:
+        import tensorflow as tf
+        tf.keras.backend.clear_session()
+    except Exception as exc:
+        log_event(f"[release_model_resources] tf clear_session skipped: {exc}")
+    try:
+        gc.collect()
+    except Exception as exc:
+        log_event(f"[release_model_resources] gc skipped: {exc}")
+    return {"ok": True}
+
+
+def restart_server_process():
+    global RESTART_REQUESTED
+    if RESTART_REQUESTED:
+        return {"ok": True, "message": "Restart already requested."}
+    RESTART_REQUESTED = True
+
+    def _restart():
+        time.sleep(0.5)
+        try:
+            log_event("[restart] launching fresh server process")
+            subprocess.Popen(
+                [sys.executable, "-B", str(BASE_DIR / "app.py")],
+                cwd=str(BASE_DIR),
+                creationflags=subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0,
+            )
+        except Exception as exc:
+            log_event(f"[restart] launch failed: {exc}")
+        finally:
+            try:
+                if SERVER is not None:
+                    SERVER.shutdown()
+            except Exception:
+                pass
+            os._exit(0)
+
+    threading.Thread(target=_restart, daemon=True).start()
+    return {"ok": True, "message": "Сервер перезапускається."}
+
+
 def metric_reports():
     with STATE_LOCK:
         base = Path(STATE.dataset_path) if STATE.dataset_path else None
@@ -663,7 +740,7 @@ def metric_reports():
             rel = file.relative_to(base).as_posix()
             files.append({
                 "name": rel,
-                "url": "/api/file?path=" + rel,
+                "url": "/api/file?path=" + rel + "&v=" + str(int(file.stat().st_mtime)),
             })
     return {"ok": True, "files": files}
 
@@ -1004,6 +1081,10 @@ class Handler(BaseHTTPRequestHandler):
         if parsed.path == "/api/stream":
             stream_log(self)
             return
+        if parsed.path == "/api/metric/reports":
+            body = json_body(metric_reports())
+            self._send(body=body)
+            return
         self._send(404, "text/plain; charset=utf-8", b"Not found")
 
     def do_POST(self):
@@ -1037,6 +1118,14 @@ class Handler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/api/analysis/clean":
             body = json_body(clear_analysis())
+            self._send(body=body)
+            return
+        if parsed.path == "/api/release-model":
+            body = json_body(release_model_resources())
+            self._send(body=body)
+            return
+        if parsed.path == "/api/restart-server":
+            body = json_body(restart_server_process())
             self._send(body=body)
             return
         if parsed.path == "/api/metric/reports":

@@ -5,6 +5,8 @@ from itertools import combinations
 from pathlib import Path
 
 import numpy as np
+import matplotlib
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from sklearn.manifold import TSNE
 from sklearn.metrics import silhouette_score, adjusted_rand_score
@@ -203,6 +205,24 @@ class EmbeddingAnalyzer:
                 plt.tight_layout()
                 plt.savefig(report_path / "inter_class_distance.png", dpi=240, bbox_inches="tight")
                 plt.close()
+
+    def cleanup_root_duplicates(self, root_dir: str):
+        root = Path(root_dir)
+        for name in [
+            "embedding_distribution.png",
+            "similarity_heatmap.png",
+            "class_similarity_heatmap.png",
+            "class_counts.png",
+            "class_intra_distance.png",
+            "inter_class_distance.png",
+            "summary.txt",
+        ]:
+            target = root / name
+            if target.exists():
+                try:
+                    target.unlink()
+                except Exception:
+                    pass
 
     def _save_summary_text(self, report_path: Path, class_stats: dict, inter_distances: dict):
         lines = []

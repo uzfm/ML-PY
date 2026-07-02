@@ -33,6 +33,7 @@ else:
 
 
 import os
+import gc
 from PIL import Image
 import numpy as np
 from sklearn.model_selection import train_test_split
@@ -61,6 +62,23 @@ except Exception:
 
 Labels = []  # Зберігаємо мітки
 
+
+def release_tensorflow_resources(*objects):
+    """Force release of TensorFlow/Keras objects and cached GPU memory."""
+    for obj in objects:
+        try:
+            del obj
+        except Exception:
+            pass
+    try:
+        tf.keras.backend.clear_session()
+    except Exception:
+        pass
+    try:
+        gc.collect()
+    except Exception:
+        pass
+
 class Config:
     def __init__(self, dictionary):
         # Оголошуємо параметри конфігурації з безпечним парсингом
@@ -70,7 +88,7 @@ class Config:
         self.Colour = str(dictionary.get('Colour', 'RGB'))
         self.ImgDim = self._safe_int(dictionary.get('ImgDim', '100'))
         self.ValidSplit = self._safe_float(dictionary.get('ValidSplit', '0.1'))
-        self.ChooseModeMl = str(dictionary.get('ChooseModeMl', 'ResNet50'))
+        self.ChooseModeMl = str(dictionary.get('ChooseModeMl', 'FastCNN'))
         
         # Додаємо параметри для Metric Learning з безпечним парсингом
         self.UseMetricLearning = self._safe_bool(dictionary.get('UseMetricLearning', 'False'))
@@ -470,12 +488,9 @@ def ModelInst1(num_classes, config):
     # Вихідний шар
     model.add(layers.Dense(num_classes, activation='softmax'))
 
-    # Оптимізатор AdamW + Cosine Decay
-    lr_schedule = tf.keras.optimizers.schedules.CosineDecay(
-        initial_learning_rate=0.0005, decay_steps=10000, alpha=0.1  # Зменшуємо learning rate
-    )
-    # Використовуємо Adam з weight decay замість AdamW для сумісності
-    optimizer = tf.keras.optimizers.Adam(learning_rate=lr_schedule)
+    # Для цієї моделі краще стабільний float learning rate,
+    # інакше ReduceLROnPlateau конфліктує з scheduler-ом.
+    optimizer = tf.keras.optimizers.Adam(learning_rate=config.LearningRate)
     
     # Компіляція
     model.compile(optimizer=optimizer,
@@ -569,7 +584,7 @@ def ModelInst( num_classes , config):
     print_colored_summary(model)
     
     model.compile(
-        optimizer=keras.optimizers.RMSprop(learning_rate=1e-7),
+        optimizer=keras.optimizers.RMSprop(learning_rate=config.LearningRate),
         loss=keras.losses.SparseCategoricalCrossentropy(from_logits=False),
         metrics=['accuracy']
     )
@@ -646,6 +661,15 @@ def load_or_create_model(model_directory, ModelInst, num_classes, config, Colour
 
             else:
                 print(f"{Fore.GREEN}✅ Model successfully loaded with matching input/output configuration.{Style.RESET_ALL}")
+                try:
+                    old_model.compile(
+                        optimizer=keras.optimizers.Adam(learning_rate=config.LearningRate),
+                        loss='sparse_categorical_crossentropy',
+                        metrics=['accuracy']
+                    )
+                    print(f"{Fore.CYAN}🔄 Model recompiled with learning_rate={config.LearningRate}{Style.RESET_ALL}")
+                except Exception as compile_error:
+                    print(f"{Fore.YELLOW}⚠️  Could not recompile loaded model: {compile_error}{Style.RESET_ALL}")
                 return old_model
 
         except Exception as e:
@@ -660,6 +684,22 @@ def load_or_create_model(model_directory, ModelInst, num_classes, config, Colour
         new_model = ModelInst(num_classes, config)
         print_model_info(new_model, "New model created")
         return new_model
+
+
+def build_model_by_mode(num_classes, config):
+    mode = str(getattr(config, "ChooseModeMl", "FastCNN")).strip()
+    mode_key = mode.lower()
+    if mode_key in {"fastcnn", "modelinst1", "fast", "швидка"}:
+        model = ModelInst1(num_classes, config)
+        return model, "Швидка"
+    if mode_key in {"balancedcnn", "modelinst", "balanced", "normal", "збалансована"}:
+        model = ModelInst(num_classes, config)
+        return model, "Збалансована"
+    if mode_key in {"complexcnn", "resnet50", "complex", "складна"}:
+        model = ModelInst(num_classes, config)
+        return model, "Складна"
+    model = ModelInst(num_classes, config)
+    return model, mode
 
 
 def print_model_info(model, title):
@@ -973,16 +1013,14 @@ def Fit(root_directory, config, callbacks=None):
             })
             
             print(f"{Fore.YELLOW}⚠️  WARNING: Metric Learning disabled. Using standard classification.{Style.RESET_ALL}")
-            print(f"{Fore.CYAN}🏗️  Creating standard classification architecture...{Style.RESET_ALL}")
-            
-            # ТИМЧАСОВО: створюємо стандартну модель класифікації
-            model, embedding_model = load_or_create_model(num_classes, (config.ImgDim, config.ImgDim, Colour_Model), config)
-            
-            print(f"{Fore.GREEN}✅ Standard model created: {model.input_shape} -> {model.output_shape}{Style.RESET_ALL}")
+            model, model_label = build_model_by_mode(num_classes, config)
+            embedding_model = None
+            print(f"{Fore.CYAN}🏗️  Creating {model_label} classification architecture...{Style.RESET_ALL}")
+            print(f"{Fore.GREEN}✅ {model_label} model created: {model.input_shape} -> {model.output_shape}{Style.RESET_ALL}")
             
             # Виводимо детальну архітектуру створеної моделі
             print(f"\n{Fore.CYAN}{'='*60}{Style.RESET_ALL}")
-            print(f"{Fore.MAGENTA}📋 STANDARD MODEL ARCHITECTURE{Style.RESET_ALL}")
+            print(f"{Fore.MAGENTA}📋 {model_label.upper()} MODEL ARCHITECTURE{Style.RESET_ALL}")
             print(f"{Fore.CYAN}{'='*60}{Style.RESET_ALL}")
             
             print(f"{Fore.YELLOW}🏗️  Main model (Classifier):{Style.RESET_ALL}")
@@ -999,8 +1037,8 @@ def Fit(root_directory, config, callbacks=None):
             print(f"{Fore.CYAN}{'='*60}{Style.RESET_ALL}\n")
         
         else:
-            print(f"{Fore.CYAN}🏗️  Creating standard classification model...{Style.RESET_ALL}")
-            model = load_or_create_model(model_directory, ModelInst, num_classes, config, Colour_Model)
+            model, model_label = build_model_by_mode(num_classes, config)
+            print(f"{Fore.CYAN}🏗️  Creating {model_label} classification model...{Style.RESET_ALL}")
         
             # Create embedding model from intermediate layer for analysis
             print(f"{Fore.YELLOW}🧠 Creating embedding model for analysis...{Style.RESET_ALL}")
@@ -1044,7 +1082,8 @@ def Fit(root_directory, config, callbacks=None):
     # create a standard classification model so `model` is always defined before training.
     if 'model' not in locals() or model is None:
         print(f"{Fore.CYAN}🏗️  Fallback: creating standard classification model...{Style.RESET_ALL}")
-        model = load_or_create_model(model_directory, ModelInst, num_classes, config, Colour_Model)
+        model, model_label = build_model_by_mode(num_classes, config)
+        print(f"{Fore.CYAN}🏗️  Fallback: creating {model_label} classification model...{Style.RESET_ALL}")
 
         # Attempt to build an embedding model (feature extractor) from an intermediate layer
         embedding_model = None
@@ -1336,9 +1375,7 @@ def Fit(root_directory, config, callbacks=None):
             
             # Аналіз розподілу
             print(f"{Fore.CYAN}📈 Analyzing embedding distribution...{Style.RESET_ALL}")
-            distribution_stats = analyzer.analyze_embedding_distribution(
-                save_path=os.path.join(model_directory, "embedding_distribution.png")
-            )
+            distribution_stats = analyzer.analyze_embedding_distribution()
             
             # Аналіз центрів класів з назвами
             print(f"{Fore.CYAN}🎯 Analyzing class centers...{Style.RESET_ALL}")
@@ -1368,8 +1405,7 @@ def Fit(root_directory, config, callbacks=None):
             # Створюємо heatmap подібності з назвами класів
             print(f"{Fore.CYAN}🔥 Creating similarity heatmap with class names...{Style.RESET_ALL}")
             analyzer.create_similarity_heatmap(
-                max_samples=min(100, analysis_size),
-                save_path=os.path.join(model_directory, "similarity_heatmap.png")
+                max_samples=min(100, analysis_size)
             )
             
             # Створюємо звіт з назвами класів
@@ -1379,6 +1415,7 @@ def Fit(root_directory, config, callbacks=None):
             else:
                 report_dir = os.path.join(model_directory, "feature_analysis")
             analyzer.generate_comprehensive_report(report_dir)
+            analyzer.cleanup_root_duplicates(model_directory)
             
             # Виводимо ключові метрики
             print(f"\n{Fore.YELLOW}📊 KEY METRICS:{Style.RESET_ALL}")
@@ -1394,8 +1431,8 @@ def Fit(root_directory, config, callbacks=None):
                 print(f"{Fore.GREEN}  ✨ Adjusted Rand Index: {clustering_metrics['adjusted_rand_index']:.4f}{Style.RESET_ALL}")
             
             print(f"\n{Fore.CYAN}📁 CREATED ANALYSIS FILES:{Style.RESET_ALL}")
-            print(f"{Fore.YELLOW}  🖼️  embedding_distribution.png - feature distribution{Style.RESET_ALL}")
-            print(f"{Fore.YELLOW}  🔥 similarity_heatmap.png - similarity matrix with class names{Style.RESET_ALL}")
+            print(f"{Fore.YELLOW}  🖼️  feature_analysis/embedding_distribution.png - feature distribution{Style.RESET_ALL}")
+            print(f"{Fore.YELLOW}  🔥 feature_analysis/similarity_heatmap.png - similarity matrix with class names{Style.RESET_ALL}")
             if config.UseMetricLearning:
                 print(f"{Fore.YELLOW}  📁 metric_learning_analysis/ - full report with class names{Style.RESET_ALL}")
             else:
@@ -1408,6 +1445,14 @@ def Fit(root_directory, config, callbacks=None):
                 print(f"{Fore.RED}❌ Error during feature analysis: {e}{Style.RESET_ALL}")
             import traceback
             traceback.print_exc()
+        finally:
+            analyzer = None
+            embedding_model = None
+            release_tensorflow_resources()
+    else:
+        model = None
+        embedding_model = None
+        release_tensorflow_resources()
 
     return history
 
