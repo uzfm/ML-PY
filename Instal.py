@@ -8,14 +8,22 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 SOURCE_FILE = ROOT / "ML_Trainer_Launcher.py"
+LOCAL_SOURCE_FILE = ROOT / "ML_MicrOptik.py"
 SERVER_SOURCE_FILE = ROOT / "ML_Trainer_Server.py"
 ICON_FILE = ROOT / "AI.ico"
 EXE_NAME = "ML_Trainer_Launcher"
+LOCAL_EXE_NAME = "ML_MicrOptik"
 SERVER_EXE_NAME = "ML_Trainer_Server"
 DIST_EXE = ROOT / "dist" / f"{EXE_NAME}.exe"
+DIST_LOCAL_EXE = ROOT / "dist" / f"{LOCAL_EXE_NAME}.exe"
 DIST_SERVER_EXE = ROOT / "dist" / f"{SERVER_EXE_NAME}.exe"
 ROOT_EXE = ROOT / f"{EXE_NAME}.exe"
+ROOT_LOCAL_EXE = ROOT / f"{LOCAL_EXE_NAME}.exe"
 DIST_DIR = ROOT / "dist"
+OBSOLETE_LOCAL_EXES = [
+    ROOT / "ML_Trainer_Local.exe",
+    DIST_DIR / "ML_Trainer_Local.exe",
+]
 PACKAGE_FILES = [
     "AI.ico",
     "TenserflowML.py",
@@ -33,6 +41,7 @@ EXCLUDE_DIR_NAMES = {
     "__pycache__",
     ".git",
     ".edge_launcher_profile",
+    ".edge_local_profile",
     "build",
     "dist",
 }
@@ -104,6 +113,34 @@ def build_launcher() -> None:
         fail(f"Build finished but EXE was not created: {DIST_EXE}")
     shutil.copy2(DIST_EXE, ROOT_EXE)
     print(f"OK: launcher EXE created: {ROOT_EXE}")
+
+
+def build_local_launcher() -> None:
+    if not LOCAL_SOURCE_FILE.exists():
+        fail(f"Source file not found: {LOCAL_SOURCE_FILE}")
+    spec_file = ROOT / f"{LOCAL_EXE_NAME}.spec"
+    if spec_file.exists():
+        spec_file.unlink()
+    run([sys.executable, "-m", "py_compile", str(LOCAL_SOURCE_FILE)])
+    run(
+        [
+            sys.executable,
+            "-m",
+            "PyInstaller",
+            "--clean",
+            "--onefile",
+            "--noconsole",
+            "--name",
+            LOCAL_EXE_NAME,
+            "--icon",
+            ICON_FILE.name,
+            LOCAL_SOURCE_FILE.name,
+        ]
+    )
+    if not DIST_LOCAL_EXE.exists():
+        fail(f"Build finished but EXE was not created: {DIST_LOCAL_EXE}")
+    shutil.copy2(DIST_LOCAL_EXE, ROOT_LOCAL_EXE)
+    print(f"OK: local EXE created: {ROOT_LOCAL_EXE}")
 
 
 def build_server() -> None:
@@ -203,7 +240,12 @@ def prepare_dist_package() -> None:
     if not DIST_DIR.exists():
         DIST_DIR.mkdir(parents=True)
 
-    for name in [".edge_launcher_profile", "startup.out.txt", "startup.err.txt", "Loader_export.zip"]:
+    for target in OBSOLETE_LOCAL_EXES:
+        if target.exists():
+            target.unlink()
+            print(f"REMOVED: obsolete local launcher {target}")
+
+    for name in [".edge_launcher_profile", ".edge_local_profile", "startup.out.txt", "startup.err.txt", "Loader_export.zip", "local_launcher.log"]:
         target = DIST_DIR / name
         if target.is_dir():
             try:
@@ -224,6 +266,10 @@ def prepare_dist_package() -> None:
         shutil.copy2(DIST_EXE, DIST_DIR / DIST_EXE.name)
     else:
         fail("Launcher EXE is missing after build.")
+    if ROOT_LOCAL_EXE.exists():
+        shutil.copy2(ROOT_LOCAL_EXE, DIST_DIR / ROOT_LOCAL_EXE.name)
+    elif not DIST_LOCAL_EXE.exists():
+        fail("Local launcher EXE is missing after build.")
     for name in PACKAGE_DIRS:
         copy_dir_clean(name)
     copy_portable_python_if_available()
@@ -231,13 +277,51 @@ def prepare_dist_package() -> None:
     print(f"OK: portable folder is ready: {DIST_DIR}")
 
 
+def create_desktop_shortcut() -> None:
+    if not DIST_LOCAL_EXE.exists():
+        fail(f"Cannot create shortcut; local EXE is missing: {DIST_LOCAL_EXE}")
+
+    def ps_quote(value: Path | str) -> str:
+        return "'" + str(value).replace("'", "''") + "'"
+
+    shortcut_name = f"{LOCAL_EXE_NAME}.lnk"
+    command = "; ".join(
+        [
+            "$desktop = [Environment]::GetFolderPath('Desktop')",
+            f"$shortcutPath = Join-Path $desktop {ps_quote(shortcut_name)}",
+            "$shell = New-Object -ComObject WScript.Shell",
+            "$shortcut = $shell.CreateShortcut($shortcutPath)",
+            f"$shortcut.TargetPath = {ps_quote(DIST_LOCAL_EXE.resolve())}",
+            f"$shortcut.WorkingDirectory = {ps_quote(DIST_DIR.resolve())}",
+            f"$shortcut.IconLocation = {ps_quote(str(DIST_LOCAL_EXE.resolve()) + ',0')}",
+            "$shortcut.Description = 'ML MicrOptik - локальна програма'",
+            "$shortcut.Save()",
+            "Write-Output $shortcutPath",
+        ]
+    )
+    result = run(
+        [
+            "powershell",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            command,
+        ]
+    )
+    shortcut_path = result.stdout.strip().splitlines()[-1] if result.stdout.strip() else shortcut_name
+    print(f"OK: desktop shortcut created: {shortcut_path}")
+
+
 def main() -> int:
     print("ML Trainer Launcher build")
     print(f"Project folder: {ROOT}")
     ensure_pyinstaller()
     build_launcher()
+    build_local_launcher()
     build_server()
     prepare_dist_package()
+    create_desktop_shortcut()
     return 0
 
 

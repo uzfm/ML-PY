@@ -240,10 +240,12 @@
         <div class="prio" style="margin-top:14px;">
           <h3>Model Quality</h3>
           <div class="monitor-grid">
-            <div class="monitor"><div class="label">Overall Acc</div><div class="value" id="qualityOverallAcc">-</div></div>
+            <div class="monitor"><div class="label">Saved Val Acc</div><div class="value" id="qualityOverallAcc">-</div></div>
             <div class="monitor"><div class="label">Val Class Acc</div><div class="value" id="qualityValAcc">-</div></div>
+            <div class="monitor"><div class="label">External Test Acc</div><div class="value" id="qualityExternalAcc">-</div></div>
             <div class="monitor"><div class="label">Silhouette</div><div class="value" id="qualitySilhouette">-</div></div>
             <div class="monitor"><div class="label">Distance Ratio</div><div class="value" id="qualityDistanceRatio">-</div></div>
+            <div class="monitor"><div class="label">Embedding Quality</div><div class="value" id="qualityEmbedding">-</div></div>
             <div class="monitor"><div class="label">Quality</div><div class="value" id="qualityLabel">-</div></div>
           </div>
           <div class="small" id="qualityHint" style="margin-top:10px;">
@@ -255,9 +257,9 @@
         <div class="tabs">
           <button class="tab" id="tabTrain" onclick="showPanel('training')">Training</button>
           <button class="tab" id="tabAnalysis" onclick="showPanel('analysis')">Analysis</button>
-          <button class="tab" id="tabLinks" onclick="showPanel('links')">Links</button>
           <button class="tab" id="tabCharts" onclick="showPanel('charts')">Charts</button>
           <button class="tab" id="tabConsole" onclick="showPanel('console')">Console</button>
+          <button class="tab" id="tabLinks" onclick="showPanel('links')">Remote Control</button>
         </div>
         <div id="panelTraining" class="panel active">
           <h2>Status</h2>
@@ -371,7 +373,7 @@
           </div>
         </div>
         <div id="panelLinks" class="panel">
-          <h2>Links</h2>
+          <h2>Remote Control</h2>
           <div class="small">Local and external access addresses for the application.</div>
           <div style="height:12px"></div>
           <div class="link-bar">
@@ -561,6 +563,7 @@
         <div class="small">3. The <b>Training</b> tab starts training and controls training settings.</div>
         <div class="small">4. The <b>Analysis</b> tab shows folders, images, and analysis results.</div>
         <div class="small">5. The <b>Charts</b> tab shows training history and reports.</div>
+        <div class="small">6. The <b>Remote Control</b> tab contains LAN/Public links, remote ZIP upload, and Loader controls.</div>
       </div>
     </div>
   </div>
@@ -795,18 +798,29 @@
       const quality = state && state.model_quality ? state.model_quality : {};
       const overall = document.getElementById('qualityOverallAcc');
       const valAcc = document.getElementById('qualityValAcc');
+      const externalAcc = document.getElementById('qualityExternalAcc');
       const silhouette = document.getElementById('qualitySilhouette');
       const ratio = document.getElementById('qualityDistanceRatio');
+      const embedding = document.getElementById('qualityEmbedding');
       const label = document.getElementById('qualityLabel');
       const hint = document.getElementById('qualityHint');
       if (overall) overall.textContent = fmtMetric(quality.overall_accuracy);
       if (valAcc) valAcc.textContent = fmtMetric(quality.val_class_accuracy);
+      if (externalAcc) externalAcc.textContent = quality.external_test_accuracy !== undefined && quality.external_test_accuracy !== null
+        ? (Number(quality.external_test_accuracy) * 100).toFixed(2) + '%'
+        : '-';
       if (silhouette) silhouette.textContent = fmtMetric(quality.silhouette);
       if (ratio) ratio.textContent = fmtMetric(quality.distance_ratio, 2);
+      if (embedding) embedding.textContent = quality.embedding_quality !== undefined && quality.embedding_quality !== null
+        ? (Number(quality.embedding_quality) * 100).toFixed(1) + '%'
+        : '-';
       if (label) label.textContent = quality.quality_label || '-';
       if (hint) {
         const report = quality.report_dir ? ` Last report: ${quality.report_dir}.` : '';
-        hint.textContent = 'Class accuracy shows prediction correctness. Distance Ratio shows embedding/class separation; higher is better.' + report;
+        const external = quality.external_test_accuracy !== undefined && quality.external_test_accuracy !== null
+          ? ` Independent folder ${quality.external_test_expected_label || ''}: ${quality.external_test_total || 0} images.`
+          : '';
+        hint.textContent = 'Saved/Val accuracy uses the internal validation split. External Test Acc is the real correctness on the selected labelled folder.' + external + report;
       }
     }
 
@@ -1448,8 +1462,13 @@
           view.textContent = res.message || 'Analysis error';
           return;
         }
-        await waitForAnalysisResult(true);
-        setStatus(res.message || 'Analysis completed');
+        const analysis = await waitForAnalysisResult(true);
+        if (analysis && analysis.accuracy !== undefined && analysis.accuracy !== null) {
+          const pct = (Number(analysis.accuracy) * 100).toFixed(2);
+          setStatus(`External test: ${analysis.correct}/${analysis.total} correct (${pct}%), expected class: ${analysis.expected_label}`);
+        } else {
+          setStatus(res.message || 'Analysis completed');
+        }
       } catch (err) {
         setStatus('Analyze error: ' + err.message);
         view.textContent = 'Analyze error: ' + err.message;
@@ -1460,13 +1479,19 @@
 
     async function waitForAnalysisResult(live = false) {
       const view = document.getElementById('treeView');
+      let latestAnalysis = null;
       const refresh = async () => {
         const res = await apiGet('/api/analysis/result');
         if (res.ok && res.analysis) {
+          latestAnalysis = res.analysis;
           window.analysisResultTree = res.analysis.tree || [];
           window.analysisPredictions = res.analysis.predictions || {};
           window.analysisMode = 'result';
           renderTree(window.analysisResultTree);
+          if (res.analysis.accuracy !== undefined && res.analysis.accuracy !== null) {
+            const pct = (Number(res.analysis.accuracy) * 100).toFixed(2);
+            setStatus(`External test: ${res.analysis.correct}/${res.analysis.total} correct (${pct}%), expected class: ${res.analysis.expected_label}`);
+          }
           if (!window.analysisResultTree.length) {
             view.textContent = 'Class tree is empty.';
           }
@@ -1480,6 +1505,7 @@
         await new Promise(resolve => setTimeout(resolve, 500));
       }
       await refresh();
+      return latestAnalysis;
     }
 
     async function cleanAnalysis() {
@@ -1601,6 +1627,16 @@
       loadMetricReports();
       loadTree();
     });
+
+    const localSessionToken = new URLSearchParams(window.location.search).get('local_session');
+    if (localSessionToken) {
+      const localHeartbeatUrl = `/api/local-heartbeat?token=${encodeURIComponent(localSessionToken)}`;
+      const sendLocalHeartbeat = () => {
+        fetch(localHeartbeatUrl, { cache: 'no-store' }).catch(() => {});
+      };
+      sendLocalHeartbeat();
+      setInterval(sendLocalHeartbeat, 1000);
+    }
 
     function loadLocalSettings() {
       return false;

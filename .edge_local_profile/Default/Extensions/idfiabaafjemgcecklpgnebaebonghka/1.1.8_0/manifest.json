@@ -1,0 +1,30 @@
+{
+   "background": {
+      "scripts": [ "background.js" ]
+   },
+   "content_scripts": [ {
+      "all_frames": true,
+      "js": [ "content.js" ],
+      "matches": [ "http://*/*", "https://*/*", "file://*/*" ]
+   } ],
+   "default_locale": "uk",
+   "description": "__MSG_appDesc__",
+   "externally_connectable": {
+      "matches": [ "*://localhost/*", "*://*.ceb.loc/*", "*://*.p24.ua/*", "*://*.pb.ua/*", "*://*.pb.com.ua/*", "*://*.privat24.ua/*", "*://*.privatbank.ua/*", "*://*.biprocessing.org.ua/*", "*://*.igov.org.ua/*", "*://*.bankid.org.ua/*" ]
+   },
+   "icons": {
+      "128": "icon128.png",
+      "16": "icon16.png",
+      "24": "icon24.png",
+      "32": "icon32.png",
+      "48": "icon48.png",
+      "64": "icon64.png"
+   },
+   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAjG1/tTbsbQWVKucjkjvYaHfT3sK4IvVAqZlToVZNC2Cp8RlIjMYTqV92qUW9gz6WNO56aR/dFABhRpgkS0U6PB0YuwESvr/zK0ilZrmzoixhlJXp18sK8JsvTMiRKJAtv5hNKpSli3qCv7uf+jQaQvm7TPcg//w6AtHwxKF5guaMZBx7/JAZKNEGwUISYY0y/XnHG114kcoreCAlPA9Gi5+M6DskuK5zGQ+76/vSBBagpGGWxP22rRA9Zji0hNCrWFrQ8ZZg5CYFWkVau3dgSSN7M58Xx06pzNPlnlR+iwuyA2RN08o3Ry/JXsdotWLUyg3RAGGA331yuGlvtLHEBwIDAQAB",
+   "manifest_version": 2,
+   "name": "Crypto-Plugin",
+   "permissions": [ "tabs", "nativeMessaging" ],
+   "update_url": "https://clients2.google.com/service/update2/crx",
+   "version": "1.1.8",
+   "web_accessible_resources": [ "manifest.json" ]
+}

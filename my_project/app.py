@@ -164,9 +164,14 @@ LOG_LOCK = threading.Lock()
 LOG_CONDITION = threading.Condition(LOG_LOCK)
 LOG_BUFFER: list[str] = []
 SERVER: ThreadingHTTPServer | None = None
-SERVER_HOST = "0.0.0.0"
-SERVER_PORT = 8000
+SERVER_HOST = os.environ.get("ML_TRAINER_HOST", "0.0.0.0")
+SERVER_PORT = int(os.environ.get("ML_TRAINER_PORT", "8000"))
 EXTERNAL_PORT = 400
+AUTO_OPEN_BROWSER = os.environ.get("ML_TRAINER_AUTO_OPEN", "1").strip().lower() not in {"0", "false", "no"}
+LOCAL_SESSION_TOKEN = os.environ.get("ML_TRAINER_LOCAL_TOKEN", "")
+LOCAL_SESSION_LOCK = threading.Lock()
+LOCAL_SESSION_LAST_SEEN = 0.0
+LOCAL_SESSION_STARTED = False
 LOCAL_URL = ""
 LAN_URL = ""
 PUBLIC_URL = ""
@@ -186,6 +191,33 @@ def state_dict():
     payload["public_url"] = PUBLIC_URL
     payload["model_quality"] = model_quality_summary()
     return payload
+
+
+def touch_local_session(token: str) -> bool:
+    global LOCAL_SESSION_LAST_SEEN, LOCAL_SESSION_STARTED
+    if not LOCAL_SESSION_TOKEN or token != LOCAL_SESSION_TOKEN:
+        return False
+    with LOCAL_SESSION_LOCK:
+        LOCAL_SESSION_LAST_SEEN = time.monotonic()
+        LOCAL_SESSION_STARTED = True
+    return True
+
+
+def local_session_watchdog():
+    if not LOCAL_SESSION_TOKEN:
+        return
+    startup_deadline = time.monotonic() + 60
+    while True:
+        time.sleep(1)
+        with LOCAL_SESSION_LOCK:
+            started = LOCAL_SESSION_STARTED
+            last_seen = LOCAL_SESSION_LAST_SEEN
+        now = time.monotonic()
+        if (started and now - last_seen > 5) or (not started and now > startup_deadline):
+            log_event("[local-session] app window closed; stopping local server")
+            if SERVER is not None:
+                SERVER.shutdown()
+            return
 
 
 def history_state():
@@ -245,6 +277,22 @@ def _read_analysis_summary(base: Path) -> dict:
             summary["mean_inter_distance"] = sum(inter_values) / len(inter_values)
         if intra_values and inter_values:
             summary["distance_ratio"] = summary["mean_inter_distance"] / max(summary["mean_intra_distance"], 1e-9)
+        # Heuristic embedding score, not classification accuracy. A silhouette
+        # near 0.7 and an inter/intra distance ratio near 3 are treated as a
+        # strong separation. Keeping the components in the response makes the
+        # score explainable instead of a number derived from the PNG itself.
+        components = []
+        if summary.get("silhouette") is not None:
+            silhouette_component = max(0.0, min(1.0, summary["silhouette"] / 0.7))
+            summary["silhouette_quality"] = silhouette_component
+            components.append((silhouette_component, 0.6))
+        if summary.get("distance_ratio") is not None:
+            ratio_component = max(0.0, min(1.0, (summary["distance_ratio"] - 1.0) / 2.0))
+            summary["distance_quality"] = ratio_component
+            components.append((ratio_component, 0.4))
+        if components:
+            weight_sum = sum(weight for _, weight in components)
+            summary["embedding_quality"] = sum(value * weight for value, weight in components) / weight_sum
         summary["report_dir"] = report_dir.name
         break
     return summary
@@ -254,6 +302,7 @@ def model_quality_summary():
     with STATE_LOCK:
         base = Path(STATE.dataset_path) if STATE.dataset_path else None
         metrics = dict(STATE.metrics or {})
+        analysis = dict(STATE.analysis or {})
     if base is None:
         return {"ok": False, "message": "No dataset folder selected."}
     quality = {
@@ -261,14 +310,16 @@ def model_quality_summary():
         "class_accuracy": metrics.get("accuracy"),
         "val_class_accuracy": metrics.get("val_accuracy"),
         "overall_accuracy": _read_settings_accuracy(base),
+        "external_test_accuracy": analysis.get("accuracy"),
+        "external_test_expected_label": analysis.get("expected_label"),
+        "external_test_total": analysis.get("total"),
     }
     quality.update(_read_analysis_summary(base))
-    ratio = quality.get("distance_ratio")
-    silhouette = quality.get("silhouette")
-    if ratio is not None or silhouette is not None:
-        if (ratio is not None and ratio >= 3.0) or (silhouette is not None and silhouette >= 0.5):
+    embedding_quality = quality.get("embedding_quality")
+    if embedding_quality is not None:
+        if embedding_quality >= 0.7:
             quality["quality_label"] = "Good separation"
-        elif (ratio is not None and ratio >= 1.5) or (silhouette is not None and silhouette >= 0.2):
+        elif embedding_quality >= 0.4:
             quality["quality_label"] = "Weak separation"
         else:
             quality["quality_label"] = "Poor separation"
@@ -531,6 +582,11 @@ def analyze_folder(relative_folder: str, config: dict):
             return {"ok": True, "folder": relative_folder, "tree": [], "images": [], "message": "No images available for analysis."}
 
         buckets: dict[str, list[dict]] = {}
+        # The top-level SAMPLES directory is the true class name. This makes a
+        # manually supplied, independent folder a real labelled test instead of
+        # merely showing a collection of predictions.
+        expected_label = relative_folder.replace("\\", "/").split("/", 1)[0]
+        correct_count = 0
         items = []
         batch_files = []
         batch_arrays = []
@@ -562,6 +618,8 @@ def analyze_folder(relative_folder: str, config: dict):
                         idx = int(np.argmax(pred))
                         label = labels[idx] if 0 <= idx < len(labels) else f"class_{idx}"
                         score = float(np.max(pred))
+                        if label == expected_label:
+                            correct_count += 1
                         buckets.setdefault(label, []).append({
                             "name": batch_img["name"],
                             "path": batch_rel,
@@ -605,6 +663,10 @@ def analyze_folder(relative_folder: str, config: dict):
             "predictions": buckets,
             "tree": build_analysis_tree(labels, buckets),
             "items": items,
+            "expected_label": expected_label,
+            "correct": correct_count,
+            "total": len(items),
+            "accuracy": (correct_count / len(items)) if items else None,
         }
     finally:
         release_keras_model(model)
@@ -843,13 +905,25 @@ def metric_reports():
     candidates = [
         base / "metric_learning_analysis",
         base / "feature_analysis",
-        base / "SAMPLES",
     ]
+    allowed_report_names = {
+        "embedding_distribution.png",
+        "class_counts.png",
+        "class_intra_distance.png",
+        "inter_class_distance.png",
+        "class_similarity_heatmap.png",
+        "similarity_heatmap.png",
+    }
     files = []
     for folder in candidates:
         if not folder.exists() or not folder.is_dir():
             continue
-        for file in sorted(folder.rglob("*.png")):
+        # Reports are generated directly in these two directories. Never scan
+        # SAMPLES or recurse into dataset folders: loading thousands of source
+        # images into the reports tab freezes the interface during tab changes.
+        for file in sorted(folder.iterdir(), key=lambda path: path.name.lower()):
+            if not file.is_file() or file.name not in allowed_report_names:
+                continue
             rel = file.relative_to(base).as_posix()
             files.append({
                 "name": rel,
@@ -1124,6 +1198,11 @@ class Handler(BaseHTTPRequestHandler):
             body = json_body(state_dict())
             self._send(body=body)
             return
+        if parsed.path == "/api/local-heartbeat":
+            token = parse_qs(parsed.query).get("token", [""])[0]
+            ok = touch_local_session(token)
+            self._send(200 if ok else 403, body=json_body({"ok": ok}))
+            return
         if parsed.path == "/api/history":
             body = json_body(history_state())
             self._send(body=body)
@@ -1282,17 +1361,25 @@ def main():
     log_event(f"[main] start cwd={Path.cwd()} argv={sys.argv}")
     load_settings()
     SERVER = ThreadingHTTPServer((SERVER_HOST, SERVER_PORT), Handler)
-    local_ip = "127.0.0.1"
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.connect(("8.8.8.8", 80))
-            local_ip = s.getsockname()[0]
-    except Exception:
-        pass
+    SERVER.daemon_threads = True
+    if LOCAL_SESSION_TOKEN:
+        threading.Thread(target=local_session_watchdog, daemon=True).start()
     LOCAL_URL = f"http://127.0.0.1:{SERVER_PORT}/"
-    LAN_URL = f"http://{local_ip}:{SERVER_PORT}/"
-    public_ip = detect_public_ip()
-    PUBLIC_URL = f"http://{public_ip}:{EXTERNAL_PORT}/" if public_ip else ""
+    local_only = SERVER_HOST in {"127.0.0.1", "localhost", "::1"}
+    if local_only:
+        LAN_URL = ""
+        PUBLIC_URL = ""
+    else:
+        local_ip = "127.0.0.1"
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect(("8.8.8.8", 80))
+                local_ip = s.getsockname()[0]
+        except Exception:
+            pass
+        LAN_URL = f"http://{local_ip}:{SERVER_PORT}/"
+        public_ip = detect_public_ip()
+        PUBLIC_URL = f"http://{public_ip}:{EXTERNAL_PORT}/" if public_ip else ""
     log_event(f"[main] server listen={SERVER_HOST}:{SERVER_PORT}")
     log_event(f"[main] local={LOCAL_URL}")
     log_event(f"[main] lan={LAN_URL}")
@@ -1301,7 +1388,8 @@ def main():
     else:
         log_event("[main] public ip unavailable")
 
-    webbrowser.open(LOCAL_URL, new=1, autoraise=True)
+    if AUTO_OPEN_BROWSER:
+        webbrowser.open(LOCAL_URL, new=1, autoraise=True)
     print(f"Open: {LOCAL_URL}")
     print(f"LAN: {LAN_URL}")
     if PUBLIC_URL:

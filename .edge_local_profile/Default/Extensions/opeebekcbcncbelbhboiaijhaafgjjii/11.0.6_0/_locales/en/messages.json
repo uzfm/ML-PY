@@ -1,0 +1,272 @@
+{
+   "adv_grant_permission": {
+      "message": "Grant Permission"
+   },
+   "adv_headline": {
+      "message": "Advanced Features"
+   },
+   "adv_hide_context": {
+      "message": "You can hide the context menus if wanted."
+   },
+   "adv_more_permission": {
+      "message": "(More permission required)"
+   },
+   "adv_qr_generator_context_toggle": {
+      "message": "QR Generator Right-click Menus"
+   },
+   "adv_qr_scanner_context_toggle": {
+      "message": "QR Scanner Right-click Menu"
+   },
+   "adv_qr_toggle": {
+      "message": "When you see a QR code on a page, right-click it and select"
+   },
+   "adv_qr_toggle_2": {
+      "message": "from the context menu."
+   },
+   "adv_toggle_fb": {
+      "message": "Facebook Page Widget"
+   },
+   "adv_toggle_fb_hint": {
+      "message": "You can hide the box in the previous option page menus if wanted."
+   },
+   "adv_toggle_fixed_pop": {
+      "message": "Multiple Fixed Popups"
+   },
+   "adv_toggle_fixed_pop_hint": {
+      "message": "If you want more than one fixed popups, please check this."
+   },
+   "app_desc": {
+      "message": "A super handy QR Code Generator / Creator for you."
+   },
+   "app_name": {
+      "message": "QR Code Generator"
+   },
+   "back": {
+      "message": "Back"
+   },
+   "bgcolor": {
+      "message": "Background Color:"
+   },
+   "camera_consent_desc": {
+      "message": "Opening camera scanner will:"
+   },
+   "camera_consent_new_window": {
+      "message": "Open a new popup window"
+   },
+   "camera_consent_permission": {
+      "message": "Request camera permission"
+   },
+   "camera_consent_scan": {
+      "message": "Allow you to scan QR codes"
+   },
+   "camera_consent_skip": {
+      "message": "Don't show this again"
+   },
+   "camera_consent_title": {
+      "message": "Camera Scan Permission"
+   },
+   "camera_not_found": {
+      "message": "No camera found on this device."
+   },
+   "camera_permission_denied": {
+      "message": "Camera permission denied. Please allow camera access to scan QR codes."
+   },
+   "camera_scan": {
+      "message": "Camera Scan"
+   },
+   "camera_scan_title": {
+      "message": "Scan QR Code with Camera"
+   },
+   "cancel": {
+      "message": "Cancel"
+   },
+   "color": {
+      "message": "Foreground Color:"
+   },
+   "continue": {
+      "message": "Continue"
+   },
+   "copied": {
+      "message": "Copied!"
+   },
+   "copy": {
+      "message": "Copy"
+   },
+   "ctx_link": {
+      "message": "QR Code Generator » This Link"
+   },
+   "ctx_page": {
+      "message": "QR Code Generator » This Page"
+   },
+   "ctx_scan": {
+      "message": "QR Code Generator » Scan QR"
+   },
+   "ctx_string": {
+      "message": "QR Code Generator » “%s”"
+   },
+   "download_link_2": {
+      "message": "here"
+   },
+   "download_link_3": {
+      "message": ")"
+   },
+   "downloadlink": {
+      "message": "(Download this extension"
+   },
+   "downloadsize": {
+      "message": "Size of the download image (px):"
+   },
+   "dyqr_import_desc": {
+      "message": "Create trackable QR code you can update after printing"
+   },
+   "dyqr_import_subtitle": {
+      "message": "Limited offer!"
+   },
+   "dyqr_import_title": {
+      "message": "Edit anytime, track everything."
+   },
+   "dyqr_import_try": {
+      "message": "Try dyqr.me right now"
+   },
+   "fbpage": {
+      "message": "Facebook Page"
+   },
+   "flip_camera": {
+      "message": "Flip Camera"
+   },
+   "getthis": {
+      "message": "Get This"
+   },
+   "hd_adv_link": {
+      "message": "High Resolution"
+   },
+   "history": {
+      "message": "History"
+   },
+   "history_clear_all": {
+      "message": "Clear All"
+   },
+   "history_color": {
+      "message": "Color"
+   },
+   "history_color_background": {
+      "message": "Background"
+   },
+   "history_color_foreground": {
+      "message": "Foreground"
+   },
+   "history_confirm_clear": {
+      "message": "Are you sure you want to clear all history? This cannot be undone."
+   },
+   "history_confirm_delete": {
+      "message": "Are you sure you want to delete this record?"
+   },
+   "history_delete": {
+      "message": "Delete"
+   },
+   "history_empty": {
+      "message": "No history records"
+   },
+   "history_enable": {
+      "message": "Enable History"
+   },
+   "history_load": {
+      "message": "Load"
+   },
+   "history_next_page": {
+      "message": "Next"
+   },
+   "history_not_enabled": {
+      "message": "History is not enabled"
+   },
+   "history_prev_page": {
+      "message": "Previous"
+   },
+   "history_prompt_desc": {
+      "message": "Record generated QR codes"
+   },
+   "history_prompt_dismiss": {
+      "message": "Not Now"
+   },
+   "history_prompt_enable": {
+      "message": "Enable"
+   },
+   "history_prompt_title": {
+      "message": "History Feature"
+   },
+   "history_size": {
+      "message": "Size"
+   },
+   "history_time": {
+      "message": "Time"
+   },
+   "history_title": {
+      "message": "History"
+   },
+   "history_toggle": {
+      "message": "Toggle history"
+   },
+   "hotkey": {
+      "message": "Hotkey"
+   },
+   "opt_adv_link": {
+      "message": "Advanced"
+   },
+   "rate5": {
+      "message": "Rate us 5 stars!"
+   },
+   "save": {
+      "message": "Save"
+   },
+   "saved": {
+      "message": "Saved"
+   },
+   "saveimg": {
+      "message": "Download"
+   },
+   "scan_history": {
+      "message": "Scan History"
+   },
+   "scan_result": {
+      "message": "Scan Result:"
+   },
+   "scan_result_fail": {
+      "message": "QR Code Not Found."
+   },
+   "scanning": {
+      "message": "Scanning..."
+   },
+   "settings": {
+      "message": "Settings"
+   },
+   "share_on_fb": {
+      "message": "Share on Facebook"
+   },
+   "share_on_tw": {
+      "message": "Share on Twitter"
+   },
+   "start_scanning": {
+      "message": "Start Scanning"
+   },
+   "stop_scanning": {
+      "message": "Stop Scanning"
+   },
+   "suggestionbox": {
+      "message": "Suggestion Box"
+   },
+   "support": {
+      "message": "Support"
+   },
+   "time_hours_ago": {
+      "message": "$1h ago"
+   },
+   "time_just_now": {
+      "message": "Just now"
+   },
+   "time_minutes_ago": {
+      "message": "$1m ago"
+   },
+   "transbg": {
+      "message": "Transparent Background"
+   }
+}

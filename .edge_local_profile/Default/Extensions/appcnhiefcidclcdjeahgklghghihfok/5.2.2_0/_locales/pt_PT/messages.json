@@ -1,0 +1,14 @@
+{
+   "description": {
+      "message": "Forma mais fácil de guardar a lista de presenças das suas reuniões ou aulas"
+   },
+   "name": {
+      "message": "Lista de presenças do Google Meet"
+   },
+   "save_attendants_btn": {
+      "message": "Salvar participantes"
+   },
+   "short_name": {
+      "message": "GMAL"
+   }
+}

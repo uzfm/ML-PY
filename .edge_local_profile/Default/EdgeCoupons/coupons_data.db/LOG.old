@@ -1,0 +1,5 @@
+2026/07/20-18:39:15.528 2850 Creating DB E:\PROGRAM\ML PY STGS_HTML\.edge_local_profile\Default\EdgeCoupons/coupons_data.db since it was missing.
+2026/07/20-18:39:16.405 2850 Reusing MANIFEST E:\PROGRAM\ML PY STGS_HTML\.edge_local_profile\Default\EdgeCoupons/coupons_data.db/MANIFEST-000001
+2026/07/20-18:39:26.889 5c6c Level-0 table #5: started
+2026/07/20-18:39:26.957 5c6c Level-0 table #5: 683052 bytes OK
+2026/07/20-18:39:27.046 5c6c Delete type=0 #3

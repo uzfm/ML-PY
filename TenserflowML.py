@@ -36,6 +36,8 @@ import os
 import gc
 import contextlib
 import io
+import shutil
+from datetime import datetime
 from PIL import Image
 import numpy as np
 from sklearn.model_selection import train_test_split
@@ -63,6 +65,10 @@ except Exception:
 
 
 Labels = []  # Зберігаємо мітки
+
+
+class PreviousModelBackupError(RuntimeError):
+    """Stops incompatible training when the previous trainable model is not safe."""
 
 
 def release_tensorflow_resources(*objects):
@@ -607,6 +613,40 @@ def ModelInst( num_classes , config):
 # 10.Якщо не вдалося обробити зображення: Failed to process image
 # 11.Якщо не вдалося зберегти модель: Save failed
 
+def backup_previous_training_model(model_directory):
+    """Preserve every file needed to resume the previous incompatible model."""
+    source_names = (
+        "model.keras",
+        "model.h5",
+        "embedding_model.keras",
+        "embedding_model.h5",
+        "Labels.txt",
+        "Settings.txt",
+    )
+    existing = [name for name in source_names if os.path.isfile(os.path.join(model_directory, name))]
+    if "model.keras" not in existing:
+        raise PreviousModelBackupError("Cannot back up previous model: model.keras was not found.")
+
+    backup_root = os.path.join(model_directory, "model_backups")
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    backup_directory = os.path.join(backup_root, timestamp)
+    try:
+        os.makedirs(backup_directory, exist_ok=False)
+        for name in existing:
+            shutil.copy2(
+                os.path.join(model_directory, name),
+                os.path.join(backup_directory, name),
+            )
+    except Exception as exc:
+        raise PreviousModelBackupError(
+            f"Failed to preserve the previous model; incompatible training was cancelled: {exc}"
+        ) from exc
+
+    print(f"{Fore.GREEN}📦 Previous training model preserved: {backup_directory}{Style.RESET_ALL}")
+    print(f"{Fore.CYAN}   Files: {', '.join(existing)}{Style.RESET_ALL}")
+    return backup_directory
+
+
 def load_or_create_model(model_directory, ModelInst, num_classes, config, Colour_Model):
         
     #Loads existing model or creates a new one if shape or class mismatch occurs.
@@ -658,8 +698,11 @@ def load_or_create_model(model_directory, ModelInst, num_classes, config, Colour
                 if structure_mismatch and not input_shape_mismatch and not output_shape_mismatch:
                     print(f"{Fore.RED}Architecture mismatch detected for selected mode '{model_label_by_mode(config)}'.{Style.RESET_ALL}")
 
+                backup_directory = backup_previous_training_model(model_directory)
                 new_model = expected_model
-                print(f"{Fore.YELLOW}🔁 Creating a new model for the selected structure. Existing model.keras/model.h5 will be overwritten after training.{Style.RESET_ALL}")
+                new_model._ml_model_was_recreated = True
+                new_model._previous_model_backup_dir = backup_directory
+                print(f"{Fore.YELLOW}🔁 Creating a new model for the selected structure. The previous trainable model is safe in model_backups.{Style.RESET_ALL}")
                 print_model_info(new_model, "New model for selected structure")
                 return new_model
 
@@ -669,18 +712,23 @@ def load_or_create_model(model_directory, ModelInst, num_classes, config, Colour
                     print(f"{Fore.CYAN}🔄 Keeping loaded optimizer state for continued training{Style.RESET_ALL}")
                 except Exception as compile_error:
                     print(f"{Fore.YELLOW}⚠️  Could not preserve loaded optimizer state: {compile_error}{Style.RESET_ALL}")
+                old_model._ml_model_was_recreated = False
                 return old_model
 
+        except PreviousModelBackupError:
+            raise
         except Exception as e:
             print(f"{Fore.RED}❌ Failed to load model: {e}{Style.RESET_ALL}")
             print(f"{Fore.YELLOW}🔁 Creating a new model from scratch...{Style.RESET_ALL}")
             new_model = ModelInst(num_classes, config)
+            new_model._ml_model_was_recreated = True
             print_model_info(new_model, "New model created from scratch")
             return new_model
 
     else:
         print(f"{Fore.YELLOW}📦 No model file found. Creating new model...{Style.RESET_ALL}")
         new_model = ModelInst(num_classes, config)
+        new_model._ml_model_was_recreated = True
         print_model_info(new_model, "New model created")
         return new_model
 
@@ -766,9 +814,10 @@ def print_final_summary(total_epochs, final_train_loss, final_train_accuracy, fi
   
 
     
-    # Overall model accuracy
-    overall_accuracy = (final_train_accuracy + final_val_accuracy) / 2
-    print(f"\n{Fore.CYAN}{'Overall Model Accuracy:':<25}{Fore.YELLOW}{overall_accuracy:.2%}{Style.RESET_ALL}")
+    # Train accuracy is measured on data the model has already seen, therefore
+    # averaging it with validation accuracy inflates the reported quality.
+    overall_accuracy = final_val_accuracy
+    print(f"\n{Fore.CYAN}{'Saved Validation Accuracy:':<25}{Fore.YELLOW}{overall_accuracy:.2%}{Style.RESET_ALL}")
 
     # Explanation of metrics
     print(f"\n{Fore.YELLOW}{'📌 Explanation of Metrics':<25}{Style.RESET_ALL}")
@@ -965,6 +1014,7 @@ def Fit(root_directory, config, callbacks=None):
                     print(f"{Fore.GREEN}✅ Metric Learning model successfully loaded!{Style.RESET_ALL}")
                     print(f"{Fore.GREEN}  📊 Classifier model: {model.input_shape} -> {model.output_shape}{Style.RESET_ALL}")
                     print(f"{Fore.GREEN}  🧠 Embedding model: {embedding_model.input_shape} -> {embedding_model.output_shape}{Style.RESET_ALL}")
+                    model._ml_model_was_recreated = False
                     
                     # Повторно компілюємо модель з поточними параметрами
                     model.compile(
@@ -1054,8 +1104,11 @@ def Fit(root_directory, config, callbacks=None):
             print(f"{Fore.CYAN}{'='*60}{Style.RESET_ALL}\n")
         
         elif config.UseMetricLearning:
-            model, model_label = build_model_by_mode(num_classes, config)
-            print(f"{Fore.CYAN}🏗️  Using {model_label} classification model...{Style.RESET_ALL}")
+            # A compatible model was loaded above. Keep that exact instance so
+            # training continues from its weights instead of silently starting
+            # again with a newly built model.
+            model_label = model_label_by_mode(config)
+            print(f"{Fore.CYAN}🏗️  Continuing training with loaded {model_label} classification model...{Style.RESET_ALL}")
         
             # Create embedding model from intermediate layer for analysis
             print(f"{Fore.YELLOW}🧠 Creating embedding model for analysis...{Style.RESET_ALL}")
@@ -1210,8 +1263,9 @@ def Fit(root_directory, config, callbacks=None):
             
             print_final_summary(self.completed_epochs, final_train_loss, final_train_accuracy, final_val_loss, final_val_accuracy)
             
-            # Обчислення загальної точності моделі
-            overall_accuracy = (final_train_accuracy + final_val_accuracy) / 2
+            # Зберігаємо лише validation accuracy. Train accuracy не є незалежною
+            # перевіркою і не повинна підвищувати підсумковий показник.
+            overall_accuracy = final_val_accuracy
             
             # Оновлення Settings.txt
             settings_file_path = os.path.join(root_directory, 'Settings.txt')
@@ -1346,8 +1400,9 @@ def Fit(root_directory, config, callbacks=None):
         
 
     onnx_path = os.path.join(model_directory, "model.onnx")
-    if os.path.exists(onnx_path):
-        from datetime import datetime
+    # Preserve the previous ONNX only when the architecture really changed.
+    # Continued training with unchanged parameters updates model.onnx in place.
+    if os.path.exists(onnx_path) and getattr(model, "_ml_model_was_recreated", False):
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         backup_onnx_path = os.path.join(model_directory, f"model_{timestamp}.onnx")
         try:
