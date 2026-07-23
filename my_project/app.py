@@ -249,9 +249,48 @@ def _read_settings_accuracy(base: Path) -> float | None:
     return None
 
 
+def _read_independent_test_report(base: Path) -> dict:
+    report_file = base / "classification_report" / "classification_report.json"
+    if not report_file.is_file():
+        return {}
+    try:
+        payload = json.loads(report_file.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    result = {
+        "test_accuracy": payload.get("accuracy"),
+        "test_balanced_accuracy": payload.get("balanced_accuracy"),
+        "test_count": payload.get("count"),
+        "test_dataset_sha256": payload.get("dataset_sha256"),
+    }
+    embedding_file = base / "feature_analysis" / "embedding_metrics.json"
+    if embedding_file.is_file():
+        try:
+            embedding = json.loads(
+                embedding_file.read_text(encoding="utf-8")
+            )
+            result["silhouette"] = embedding.get("silhouette_true_labels")
+        except Exception:
+            pass
+    balanced = result.get("test_balanced_accuracy")
+    if balanced is not None:
+        silhouette = result.get("silhouette")
+        separation = (
+            max(0.0, min(1.0, float(silhouette) / 0.5))
+            if silhouette is not None
+            else 0.0
+        )
+        # Final quality is driven mainly by balanced test correctness; feature
+        # separation is a smaller independent-test diagnostic component.
+        result["model_quality"] = (
+            0.8 * float(balanced) + 0.2 * separation
+        )
+    return result
+
+
 def _read_analysis_summary(base: Path) -> dict:
     summary = {}
-    report_dirs = [base / "metric_learning_analysis", base / "feature_analysis"]
+    report_dirs = [base / "feature_analysis"]
     for report_dir in report_dirs:
         summary_file = report_dir / "summary.txt"
         if not summary_file.exists():
@@ -309,24 +348,22 @@ def model_quality_summary():
         "ok": True,
         "class_accuracy": metrics.get("accuracy"),
         "val_class_accuracy": metrics.get("val_accuracy"),
-        "overall_accuracy": _read_settings_accuracy(base),
         "external_test_accuracy": analysis.get("accuracy"),
         "external_test_expected_label": analysis.get("expected_label"),
         "external_test_total": analysis.get("total"),
     }
-    quality.update(_read_analysis_summary(base))
-    embedding_quality = quality.get("embedding_quality")
-    if embedding_quality is not None:
-        if embedding_quality >= 0.7:
-            quality["quality_label"] = "Good separation"
-        elif embedding_quality >= 0.4:
-            quality["quality_label"] = "Weak separation"
-        else:
-            quality["quality_label"] = "Poor separation"
-    elif quality.get("val_class_accuracy") is not None or quality.get("overall_accuracy") is not None:
-        quality["quality_label"] = "Classification only"
+    quality.update(_read_independent_test_report(base))
+    model_quality = quality.get("model_quality")
+    if model_quality is None:
+        quality["quality_label"] = "No independent test report yet"
+    elif model_quality >= 0.85:
+        quality["quality_label"] = "Excellent"
+    elif model_quality >= 0.70:
+        quality["quality_label"] = "Good"
+    elif model_quality >= 0.55:
+        quality["quality_label"] = "Needs improvement"
     else:
-        quality["quality_label"] = "No quality data yet"
+        quality["quality_label"] = "Poor"
     return quality
 
 
@@ -412,6 +449,12 @@ def _settings_from_payload(payload):
 
 def save_settings(payload):
     settings = _settings_from_payload(payload)
+    try:
+        train_model.validate_config(settings)
+    except Exception as exc:
+        message = str(exc)
+        log_event(f"[save_settings] rejected invalid settings: {message}")
+        return {"ok": False, "status": message}
     data = {
         "dataset_path": payload.get("dataset_path", ""),
         "settings": settings,
@@ -424,7 +467,9 @@ def save_settings(payload):
         STATE.use_loader_path = data["use_loader_path"]
         STATE.status = "Settings saved"
     log_event(f"[save_settings] saved {SETTINGS_PATH}")
-    return state_dict()
+    result = state_dict()
+    result["ok"] = True
+    return result
 
 
 def samples_dir():
@@ -705,6 +750,11 @@ def select_dataset_folder():
 def start_training(config):
     log_event(f"[start_training] request config={config}")
     log_event("[start_training] api entered")
+    try:
+        train_model.validate_config(config)
+    except Exception as exc:
+        log_event(f"[start_training] rejected invalid settings: {exc}")
+        return {"ok": False, "message": str(exc)}
     with STATE_LOCK:
         if STATE.busy:
             log_event("[start_training] rejected busy")
@@ -903,22 +953,40 @@ def metric_reports():
     if base is None:
         return {"ok": False, "message": "Model folder not selected."}
     candidates = [
-        base / "metric_learning_analysis",
+        base / "classification_report",
         base / "feature_analysis",
     ]
     allowed_report_names = {
+        "confusion_matrix.png",
+        "confusion_matrix_percent.png",
+        "class_metrics.png",
+        "class_distribution.png",
+        "confidence_distribution.png",
         "embedding_distribution.png",
         "class_counts.png",
         "class_intra_distance.png",
         "inter_class_distance.png",
-        "class_similarity_heatmap.png",
         "similarity_heatmap.png",
+        "class_similarity_heatmap.png",
+    }
+    report_titles = {
+        "confusion_matrix.png": "Confusion matrix — sample count",
+        "confusion_matrix_percent.png": "Confusion matrix — recall percentage",
+        "class_metrics.png": "Precision, recall and F1 by class",
+        "class_distribution.png": "Actual samples vs model predictions",
+        "confidence_distribution.png": "Confidence of correct and incorrect predictions",
+        "embedding_distribution.png": "Embedding distribution — independent test",
+        "class_counts.png": "Embedding samples by class",
+        "class_intra_distance.png": "Mean distance inside each class",
+        "inter_class_distance.png": "Distance between class centers",
+        "similarity_heatmap.png": "Similarity between independent test samples",
+        "class_similarity_heatmap.png": "Similarity between class centers",
     }
     files = []
     for folder in candidates:
         if not folder.exists() or not folder.is_dir():
             continue
-        # Reports are generated directly in these two directories. Never scan
+        # Reports are generated directly in this directory. Never scan
         # SAMPLES or recurse into dataset folders: loading thousands of source
         # images into the reports tab freezes the interface during tab changes.
         for file in sorted(folder.iterdir(), key=lambda path: path.name.lower()):
@@ -927,6 +995,7 @@ def metric_reports():
             rel = file.relative_to(base).as_posix()
             files.append({
                 "name": rel,
+                "display_name": report_titles.get(file.name, file.stem),
                 "url": "/api/file?path=" + rel + "&v=" + str(int(file.stat().st_mtime)),
             })
     return {"ok": True, "files": files}
@@ -1300,7 +1369,12 @@ class Handler(BaseHTTPRequestHandler):
         payload = json.loads(raw or "{}")
 
         if parsed.path == "/api/save":
-            body = json_body({"ok": True, "state": save_settings(payload)})
+            result = save_settings(payload)
+            body = json_body({
+                "ok": bool(result.get("ok", True)),
+                "state": result,
+                "message": result.get("status", ""),
+            })
             self._send(body=body)
             return
         if parsed.path == "/api/select":

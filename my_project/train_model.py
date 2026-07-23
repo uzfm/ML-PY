@@ -121,11 +121,19 @@ class ProgressCallback(Callback):
 def train(dataset_path: str, config: dict, progress_cb=None) -> dict:
     cfg = TenserflowML.Config(config)
     if progress_cb is None:
-        progress_cb = lambda message, value=None: None
+        progress_cb = lambda message, value=None, meta=None: None
     history = TenserflowML.Fit(dataset_path, cfg, callbacks=[ProgressCallback(progress_cb)])
     return {
         "dataset_path": dataset_path,
         "model": "saved as model.keras/model.h5",
         "config": config,
         "history": getattr(history, "history", history or {}),
+        "run_directory": getattr(history, "run_directory", ""),
+        "classification_report": getattr(
+            history, "classification_report", {}
+        ),
     }
+
+
+def validate_config(config: dict) -> None:
+    TenserflowML.Config(config).validate()

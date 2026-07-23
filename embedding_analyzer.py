@@ -9,7 +9,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from sklearn.manifold import TSNE
-from sklearn.metrics import silhouette_score, adjusted_rand_score
+from sklearn.metrics import silhouette_score
 from sklearn.metrics.pairwise import euclidean_distances, cosine_similarity
 
 
@@ -27,6 +27,24 @@ class EmbeddingAnalyzer:
         self.last_labels = labels
         self.last_embeddings = embeddings
         return embeddings
+
+    def compute_embeddings_from_dataset(self, dataset) -> np.ndarray:
+        embedding_batches = []
+        label_batches = []
+        for images, labels in dataset:
+            embedding_batches.append(
+                np.asarray(self.embedding_model(images, training=False))
+            )
+            labels_array = np.asarray(labels)
+            if labels_array.ndim > 1:
+                labels_array = np.argmax(labels_array, axis=1)
+            label_batches.append(labels_array.astype(np.int64))
+        if not embedding_batches:
+            raise ValueError("The embedding dataset is empty.")
+        self.last_images = None
+        self.last_embeddings = np.concatenate(embedding_batches, axis=0)
+        self.last_labels = np.concatenate(label_batches, axis=0)
+        return self.last_embeddings
 
     def _ensure_data(self):
         if self.last_embeddings is None or self.last_labels is None:
@@ -53,7 +71,7 @@ class EmbeddingAnalyzer:
         for idx, label in enumerate(unique_labels):
             mask = labels == label
             plt.scatter(points[mask, 0], points[mask, 1], s=18, alpha=0.75, color=colors[idx], label=self._label_name(int(label)))
-        plt.title("Embedding distribution")
+        plt.title("Independent test — embedding distribution")
         plt.xlabel("Component 1")
         plt.ylabel("Component 2")
         plt.legend(loc="best", fontsize=8)
@@ -98,10 +116,6 @@ class EmbeddingAnalyzer:
                 metrics["silhouette_true_labels"] = float(silhouette_score(embeddings, labels))
             except Exception:
                 pass
-            try:
-                metrics["adjusted_rand_index"] = float(adjusted_rand_score(labels, labels))
-            except Exception:
-                pass
         return metrics
 
     def create_similarity_heatmap(self, max_samples: int = 100, save_path: str | None = None):
@@ -117,7 +131,7 @@ class EmbeddingAnalyzer:
         plt.figure(figsize=(12, 10))
         plt.imshow(sim, cmap="viridis", aspect="auto")
         plt.colorbar(label="Cosine similarity")
-        plt.title("Similarity heatmap")
+        plt.title("Independent test — sample similarity")
         plt.xlabel("Sample")
         plt.ylabel("Sample")
         plt.tight_layout()
@@ -143,7 +157,7 @@ class EmbeddingAnalyzer:
             plt.colorbar(label="Class similarity")
             plt.xticks(range(len(class_ids)), [self._label_name(int(c)) for c in class_ids], rotation=45, ha="right")
             plt.yticks(range(len(class_ids)), [self._label_name(int(c)) for c in class_ids])
-            plt.title("Class similarity heatmap")
+            plt.title("Independent test — class similarity")
             plt.tight_layout()
             if heat_path:
                 plt.savefig(heat_path, dpi=240, bbox_inches="tight")
@@ -170,7 +184,7 @@ class EmbeddingAnalyzer:
             plt.figure(figsize=(12, 5))
             plt.bar(labels, counts, color="#4cc9f0")
             plt.xticks(rotation=45, ha="right")
-            plt.title("Images per class")
+            plt.title("Independent test — images per class")
             plt.tight_layout()
             plt.savefig(report_path / "class_counts.png", dpi=240, bbox_inches="tight")
             plt.close()
@@ -178,7 +192,7 @@ class EmbeddingAnalyzer:
             plt.figure(figsize=(12, 5))
             plt.bar(labels, intra, color="#22c55e")
             plt.xticks(rotation=45, ha="right")
-            plt.title("Mean intra-class distance")
+            plt.title("Independent test — mean intra-class distance")
             plt.tight_layout()
             plt.savefig(report_path / "class_intra_distance.png", dpi=240, bbox_inches="tight")
             plt.close()
@@ -201,7 +215,7 @@ class EmbeddingAnalyzer:
                 plt.colorbar(label="Distance")
                 plt.xticks(range(len(class_ids)), [self._label_name(int(c)) for c in class_ids], rotation=45, ha="right")
                 plt.yticks(range(len(class_ids)), [self._label_name(int(c)) for c in class_ids])
-                plt.title("Inter-class distance matrix")
+                plt.title("Independent test — inter-class distance")
                 plt.tight_layout()
                 plt.savefig(report_path / "inter_class_distance.png", dpi=240, bbox_inches="tight")
                 plt.close()

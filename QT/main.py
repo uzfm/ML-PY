@@ -39,7 +39,7 @@ import qdarktheme
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QIcon, QPixmap
+from PyQt6.QtGui import QDoubleValidator, QIcon, QIntValidator, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -132,709 +132,30 @@ QLabel#metric {
 
 
 FIELD_SPECS = [
-    ("TrainingMode", "Training Mode", "combo", ["quick", "normal", "accurate", "user"]),
+    ("TrainingMode", "Training Mode", "combo", ["quick", "normal", "accurate"]),
     ("Epochs", "Epochs", "text", None),
     ("BatchSize", "BatchSize", "text", None),
     ("ImgDim", "ImgDim", "text", None),
+    ("SplitMode", "Split Mode", "combo", ["group", "stratified_random"]),
     ("ValidSplit", "ValidSplit", "text", None),
+    ("TestSplit", "TestSplit", "text", None),
     ("Colour", "Colour", "combo", ["RGB", "GRAY"]),
     ("ChooseModeMl", "ChooseModeMl", "combo", ["FastCNN", "BalancedCNN", "ComplexCNN"]),
-    ("Device", "Device", "text", None),
-    ("LearningRate", "LearningRate", "text", None),
-    ("WeightDecay", "WeightDecay", "text", None),
-    ("DropoutRate1", "Dropout1", "text", None),
-    ("DropoutRate2", "Dropout2", "text", None),
-    ("DropoutRate3", "Dropout3", "text", None),
-    ("L2Regularization", "L2", "text", None),
-    ("MonitorMetric", "MonitorMetric", "combo", ["val_loss", "val_accuracy"]),
-    ("EarlyStoppingPatience", "EarlyPatience", "text", None),
-    ("ReduceLRPatience", "ReducePatience", "text", None),
-    ("ReduceLRFactor", "ReduceFactor", "text", None),
-    ("SaveBestOnly", "SaveBestOnly", "combo", ["True", "False"]),
-    ("RestoreBestWeights", "RestoreBestWeights", "combo", ["True", "False"]),
-    ("UseEfficientLoader", "UseEfficientLoader", "combo", ["True", "False"]),
-    ("MaxBatchSize", "MaxBatchSize", "text", None),
-    ("MaxImagesPerClass", "MaxImagesPerClass", "text", None),
-    ("EfficientLoaderMinTotal", "EfficientMinTotal", "text", None),
-    ("EfficientLoaderMinClass", "EfficientMinClass", "text", None),
-    ("AutoBatchSizeThreshold", "AutoBatchThreshold", "text", None),
-    ("UseMetricLearning", "UseMetricLearning", "combo", ["False", "True"]),
-    ("MetricLearningType", "MetricType", "combo", ["triplet", "center", "combined"]),
-    ("EmbeddingDim", "EmbeddingDim", "text", None),
-    ("TripletMargin", "TripletMargin", "text", None),
-    ("CenterLossAlpha", "CenterAlpha", "text", None),
-    ("CenterLossFactor", "CenterFactor", "text", None),
 ]
 
 INTEGER_FIELDS = {
-    "Epochs", "BatchSize", "ImgDim", "EarlyStoppingPatience", "ReduceLRPatience",
-    "MaxBatchSize", "MaxImagesPerClass", "EfficientLoaderMinTotal",
-    "EfficientLoaderMinClass", "AutoBatchSizeThreshold", "EmbeddingDim",
+    "Epochs", "BatchSize", "ImgDim",
+}
+FLOAT_FIELD_RANGES = {
+    "ValidSplit": (0.000001, 0.799999),
+    "TestSplit": (0.000001, 0.799999),
 }
 ROLE_PATH = int(Qt.ItemDataRole.UserRole)
 ROLE_KIND = ROLE_PATH + 1
 MASTER_TRAINING_PASSWORD = "1304"
 TRAINING_PASSWORD_HASH_KEY = "_TrainingAccessPasswordHash"
 
-PRESETS = {
-    "quick": {
-        "LearningRate": "0.0012", "WeightDecay": "0.0001", "DropoutRate1": "0.10",
-        "DropoutRate2": "0.20", "DropoutRate3": "0.25", "L2Regularization": "0.0001",
-        "EarlyStoppingPatience": 5, "ReduceLRPatience": 2, "ReduceLRFactor": "0.35",
-        "MaxBatchSize": 96, "EfficientLoaderMinTotal": 3000,
-        "EfficientLoaderMinClass": 200, "AutoBatchSizeThreshold": 5000,
-    },
-    "normal": {
-        "LearningRate": "0.0008", "WeightDecay": "0.001", "DropoutRate1": "0.20",
-        "DropoutRate2": "0.30", "DropoutRate3": "0.35", "L2Regularization": "0.0005",
-        "EarlyStoppingPatience": 8, "ReduceLRPatience": 4, "ReduceLRFactor": "0.5",
-        "MaxBatchSize": 80, "EfficientLoaderMinTotal": 6000,
-        "EfficientLoaderMinClass": 350, "AutoBatchSizeThreshold": 8000,
-    },
-    "accurate": {
-        "LearningRate": "0.00035", "WeightDecay": "0.0003", "DropoutRate1": "0.15",
-        "DropoutRate2": "0.25", "DropoutRate3": "0.30", "L2Regularization": "0.0005",
-        "EarlyStoppingPatience": 12, "ReduceLRPatience": 6, "ReduceLRFactor": "0.4",
-        "MaxBatchSize": 64, "EfficientLoaderMinTotal": 10000,
-        "EfficientLoaderMinClass": 600, "AutoBatchSizeThreshold": 12000,
-    },
-}
-
-# One shared field registry keeps the English and Ukrainian Training help in
-# lockstep. Every FIELD_SPECS key must have one entry here.
-TRAINING_FIELD_HELP = [
-    (1, "TrainingMode", "quick / normal / accurate / user. A preset rewrites selected tuning fields; user preserves manual values.", "quick / normal / accurate / user. Пресет змінює частину параметрів; user зберігає ручні значення."),
-    (1, "Epochs", "Maximum full dataset passes. More epochs do not guarantee better quality because EarlyStopping may stop earlier. Test: 5–20; normal: 50–150 while validation improves.", "Максимальна кількість повних проходів по датасету. Більше епох не гарантує кращу якість, бо EarlyStopping може завершити раніше. Тест: 5–20; робоче навчання: 50–150, поки validation покращується."),
-    (1, "BatchSize", "Images per optimizer step. 8–32 is a safe start; larger values need more VRAM and may change generalization.", "Кількість зображень на один крок оптимізатора. Безпечний старт 8–32; більше значення потребує більше VRAM і може змінити узагальнення."),
-    (1, "ImgDim", "Square input size. 64–128 is typical. Larger values keep detail but increase time/VRAM. Changing it makes an existing model structurally incompatible.", "Квадратний розмір входу. Типово 64–128. Більше зберігає деталі, але збільшує час і VRAM. Зміна робить стару модель структурно несумісною."),
-    (1, "ValidSplit", "Validation fraction from 0 to 1; normally 0.1–0.2. Too small is noisy; too large removes training data. Similar packets from one source can still inflate validation.", "Частка validation від 0 до 1; зазвичай 0.1–0.2. Замала дає шумну оцінку, завелика забирає train-дані. Схожі пакети одного зразка все одно можуть завищити validation."),
-    (1, "Colour", "RGB or GRAY. RGB keeps color; GRAY uses one channel. Changing it changes the model input structure.", "RGB або GRAY. RGB зберігає колір, GRAY використовує один канал. Зміна міняє структуру входу моделі."),
-    (1, "ChooseModeMl", "FastCNN / BalancedCNN / ComplexCNN. Controls architecture capacity and compatibility. Start with BalancedCNN.", "FastCNN / BalancedCNN / ComplexCNN. Визначає складність і сумісність архітектури. Починайте з BalancedCNN."),
-    (1, "Device", "Export/backend target identifier. Keep C2S10 unless the deployment pipeline explicitly requires another target.", "Ідентифікатор цілі backend/export. Залишайте C2S10, якщо система розгортання явно не потребує іншої цілі."),
-    (2, "LearningRate", "Optimizer step size. Start near 0.0005; 0.001 learns faster but may oscillate; 0.0001 is safer for fine-tuning. Too low can look like no learning.", "Крок оптимізатора. Старт близько 0.0005; 0.001 швидше, але може коливатись; 0.0001 безпечніше для донавчання. Замале значення виглядає як відсутність навчання."),
-    (2, "WeightDecay", "Optimizer weight penalty, typically 0.0001–0.001. It reduces memorization; excessive values suppress useful weights and cause underfitting.", "Штраф ваг оптимізатора, типово 0.0001–0.001. Зменшує запам'ятовування; завелике значення пригнічує корисні ваги й викликає недонавчання."),
-    (2, "DropoutRate1", "Drop fraction in the first configured block, range 0–1. Start 0.1–0.3. Higher values weaken early feature learning.", "Частка вимкнення у першому блоці, діапазон 0–1. Старт 0.1–0.3. Більше значення послаблює навчання базових ознак."),
-    (2, "DropoutRate2", "Drop fraction in the middle configured block, range 0–1. Start 0.2–0.4.", "Частка вимкнення у середньому блоці, діапазон 0–1. Старт 0.2–0.4."),
-    (2, "DropoutRate3", "Drop fraction in the last configured block, range 0–1. Start 0.3–0.5. Excessive dropout can prevent convergence.", "Частка вимкнення в останньому блоці, діапазон 0–1. Старт 0.3–0.5. Завеликий dropout може не дати моделі зійтися."),
-    (2, "L2Regularization", "Squared-weight penalty, typically 0.0001–0.001. It combines with WeightDecay, so high values in both can over-regularize the model.", "Квадратичний штраф ваг, типово 0.0001–0.001. Працює разом із WeightDecay, тому великі значення обох можуть надмірно послабити модель."),
-    (3, "MonitorMetric", "val_loss or val_accuracy. This single metric controls checkpoint selection, learning-rate reduction and EarlyStopping. val_loss is normally more sensitive.", "val_loss або val_accuracy. Саме ця метрика керує checkpoint, зменшенням learning rate та EarlyStopping. val_loss зазвичай чутливіша."),
-    (3, "EarlyStoppingPatience", "EPOCHS WITHOUT MonitorMetric IMPROVEMENT BEFORE TRAINING STOPS. 0–2 can terminate on ordinary noise; start with 8–15, or 20+ for slow metric learning.", "КІЛЬКІСТЬ ЕПОХ БЕЗ ПОКРАЩЕННЯ MonitorMetric ДО ДОСТРОКОВОЇ ЗУПИНКИ. Значення 0–2 може зупинити навчання через звичайний шум; починайте з 8–15, для повільного metric learning — 20+."),
-    (3, "ReduceLRPatience", "Epochs without improvement before reducing LearningRate. Normally 3–6 and lower than EarlyStoppingPatience so the model gets time at the reduced rate.", "Епохи без покращення до зменшення LearningRate. Зазвичай 3–6 і менше за EarlyStoppingPatience, щоб модель встигла попрацювати зі зниженим LR."),
-    (3, "ReduceLRFactor", "Multiplier applied to LearningRate after a plateau; must be between 0 and 1. 0.5 halves LR; 0.2 is aggressive.", "Множник LearningRate після плато; має бути між 0 та 1. 0.5 ділить LR навпіл; 0.2 — агресивне зменшення."),
-    (3, "SaveBestOnly", "True / False. True keeps only the best checkpoint according to MonitorMetric and prevents a worse later epoch replacing it.", "True / False. True зберігає тільки найкращий checkpoint за MonitorMetric і не дає гіршій пізній епосі його замінити."),
-    (3, "RestoreBestWeights", "True / False. True restores the best monitored epoch after training or EarlyStopping instead of retaining the last epoch.", "True / False. True після завершення або EarlyStopping повертає ваги найкращої контрольованої епохи, а не останньої."),
-    (4, "UseEfficientLoader", "True / False. Enables the large-dataset loading path when configured thresholds are exceeded.", "True / False. Дозволяє режим завантаження великих датасетів після перевищення налаштованих порогів."),
-    (4, "MaxBatchSize", "Upper limit for automatic batch growth. Typical 32–64; lower it after VRAM errors.", "Верхня межа автоматичного збільшення batch. Типово 32–64; зменшуйте після помилок VRAM."),
-    (4, "MaxImagesPerClass", "Maximum loaded images per class. 0 means unlimited. A nonzero value changes the real training data and may hide class imbalance.", "Максимум завантажених зображень одного класу. 0 — без обмеження. Ненульове значення змінює реальні train-дані й може приховати дисбаланс."),
-    (4, "EfficientLoaderMinTotal", "Total-image threshold that allows the efficient loader. Keep below the expected dataset size if you want it to activate.", "Поріг загальної кількості зображень для efficient loader. Він має бути нижчим за розмір датасету, якщо режим повинен активуватись."),
-    (4, "EfficientLoaderMinClass", "Largest-class image threshold that can activate the efficient loader.", "Поріг кількості зображень у найбільшому класі, який може активувати efficient loader."),
-    (4, "AutoBatchSizeThreshold", "Total-image threshold for automatic BatchSize increase, capped by MaxBatchSize.", "Поріг загальної кількості зображень для автоматичного збільшення BatchSize, обмеженого MaxBatchSize."),
-    (5, "UseMetricLearning", "False / True. Enables embedding-oriented behavior. Turn it on only when distances and cluster separation are required.", "False / True. Вмикає навчання embedding. Використовуйте лише коли потрібні відстані та розділення кластерів."),
-    (5, "MetricLearningType", "triplet / center / combined. Selects the embedding objective. combined uses both mechanisms and is harder to tune.", "triplet / center / combined. Вибирає ціль embedding. combined поєднує обидва механізми й складніше налаштовується."),
-    (5, "EmbeddingDim", "Embedding vector length. Start with 64 or 128; 256 costs more memory and can be harder to separate.", "Довжина embedding-вектора. Починайте з 64 або 128; 256 потребує більше пам'яті й може гірше розділятися."),
-    (5, "TripletMargin", "Required positive-negative distance gap. Start 0.5; practical range 0.2–1.0. Too high can leave many unsatisfied triplets.", "Потрібний розрив між positive і negative. Старт 0.5; практичний діапазон 0.2–1.0. Завелике значення залишає багато невиконаних triplet-умов."),
-    (5, "CenterLossAlpha", "Class-center update rate, range 0–1. Start 0.5. High values move centers abruptly and can destabilize embeddings.", "Швидкість оновлення центрів класів, діапазон 0–1. Старт 0.5. Велике значення різко рухає центри й може дестабілізувати embedding."),
-    (5, "CenterLossFactor", "Center-loss contribution to total loss. Start near 0.003. Too high may collapse features around centers and hurt classification.", "Внесок center loss у загальну функцію втрат. Старт близько 0.003. Завелике значення може стягнути ознаки до центрів і погіршити класифікацію."),
-]
-
-
-def training_help_html(language: str) -> str:
-    ukrainian = language == "Українська"
-    titles = {
-        1: "Пріоритет 1 — дані та сумісність" if ukrainian else "Priority 1 — data and compatibility",
-        2: "Пріоритет 2 — оптимізація та регуляризація" if ukrainian else "Priority 2 — optimization and regularization",
-        3: "Пріоритет 3 — контроль і завершення" if ukrainian else "Priority 3 — control and termination",
-        4: "Пріоритет 4 — завантаження та пам'ять" if ukrainian else "Priority 4 — loading and memory",
-        5: "Пріоритет 5 — metric learning" if ukrainian else "Priority 5 — metric learning",
-    }
-    intro = (
-        "Усі 32 поля вкладки Training. Значення в інтерфейсі та settings.json мають однакові назви."
-        if ukrainian else
-        "All 32 fields from the Training tab. UI and settings.json use the same keys."
-    )
-    warning = (
-        "УВАГА: EarlyStoppingPatience може завершити навчання раніше за Epochs. "
-        "MonitorMetric визначає, що вважається покращенням. ReduceLRPatience має бути меншим, "
-        "щоб модель встигла навчатись зі зниженим LearningRate."
-        if ukrainian else
-        "WARNING: EarlyStoppingPatience can end training before Epochs. MonitorMetric defines improvement. "
-        "ReduceLRPatience should be lower so the model can train at the reduced LearningRate."
-    )
-    parts = [
-        "<html><body style='font-family:Segoe UI;color:#e6edf3;background:#070a0e'>",
-        f"<p>{intro}</p>",
-        f"<div style='border:2px solid #ff4d4f;background:#351316;color:#ff8a80;padding:12px;font-weight:800'>{warning}</div>",
-    ]
-    current = None
-    for priority, key, english, ukrainian_text in TRAINING_FIELD_HELP:
-        if priority != current:
-            current = priority
-            parts.append(f"<h2 style='color:#4cc9f0;margin-top:22px'>{titles[priority]}</h2>")
-        text = ukrainian_text if ukrainian else english
-        danger = key == "EarlyStoppingPatience"
-        style = "border:2px solid #ff4d4f;background:#351316;color:#ff8a80" if danger else "border:1px solid #30363d;background:#161b22"
-        parts.append(f"<div style='{style};padding:10px;margin:7px 0'><b>{key}</b><br>{text}</div>")
-    parts.append("</body></html>")
-    return "".join(parts)
-
-HELP_SECTIONS = {
-    "English": [
-        ("All Training Fields", "__TRAINING_FIELDS__"),
-        ("Quick Start", """QUICK START
-
-1. Click “Select Model Folder” and choose the model root directory.
-2. Verify that the root contains a SAMPLES folder with one subfolder per class.
-3. Select a Training Mode or enter Custom values.
-4. Click “Save”. This writes all values to my_project/settings.json.
-5. Set Epochs. The Training tab is last; its advanced fields require a password.
-6. Click “Start Trainer” below the progress bar in the left panel.
-7. Watch status, ETA, epoch, progress, loss and accuracy in the left panel.
-8. Use the first tab, Analysis, to load source images or run model prediction.
-9. Open Charts for training curves and Analysis Reports for generated PNG files.
-10. Use Console when an operation fails or appears to stop.
-
-Recommended first run:
-• Training Mode: normal
-• Epochs: 5
-• BatchSize: 16 or 32
-• ImgDim: 100
-• ValidSplit: 0.1
-• LearningRate: 0.0005
-
-"""),
-        ("Model Folder", """MODEL FOLDER AND FILE STRUCTURE
-
-“Select Model Folder” selects the project/model root, not an individual class.
-“Save” stores the selected path and every training value in settings.json.
-
-Expected structure:
-ModelRoot/
-  SAMPLES/
-    ClassA/
-      image_001.png
-    ClassB/
-      image_002.png
-  model.keras
-  best_model.keras
-  Settings.txt
-  feature_analysis/
-  metric_learning_analysis/
-
-SAMPLES is required for training and folder-based analysis.
-Each direct subfolder of SAMPLES is treated as one class. Folder names become
-class labels, so use stable, unique names.
-
-model.keras is the main saved model. If it exists and its input size, color mode,
-class count and architecture match, training may continue from it.
-
-best_model.keras is the best checkpoint selected by the monitored validation
-metric. Settings.txt contains a human-readable training summary.
-
-feature_analysis and metric_learning_analysis contain PNG reports displayed in
-Analysis Reports.
-
-Common mistakes:
-• selecting SAMPLES instead of ModelRoot;
-• placing images directly in SAMPLES without class subfolders;
-• changing ImgDim, Colour or class count while reusing an incompatible model;
-• renaming class folders after a model was trained."""),
-        ("Training", """TRAINING WORKFLOW
-
-Training Mode:
-• quick — fast experiments, lighter regularization, higher learning rate;
-• normal — balanced default for most datasets;
-• accurate — slower tuning with more patience;
-• user — preserves and uses every manually entered value.
-
-The Training tab is the last tab. While it is locked, only Epochs remains
-editable. Enter the administrator or saved custom password and press “Unlock”
-to edit the advanced fields or use “Release Model”. “Lock” protects them again.
-After unlocking, press “Change Password”, enter the new password twice and
-press “Save”. The custom password is stored as a hash, not readable text.
-
-“Start Trainer” is on the left, directly below the progress bar. It first saves
-the current values, then starts training in a background Python thread. The
-interface remains responsive and the operator can change Epochs without
-unlocking the advanced fields.
-
-Left panel indicators:
-• Status — current backend state or final error.
-• Progress bar / Progress % — completed portion of the current operation.
-• ETA — estimated remaining time based on recent epochs.
-• Epoch — current epoch and total epochs.
-• Loss — training objective; normally trends downward.
-• Train Class Acc — classification accuracy on training samples.
-• Val Loss — loss on held-out validation samples.
-• Val Class Acc — validation classification accuracy.
-• Quality — summary derived from available model/analysis reports.
-
-“Release Model” clears TensorFlow/Keras model resources and runs garbage
-collection. Use it after a failed load or when GPU memory remains occupied.
-
-Do not close the program during training. If progress stops, inspect Console.
-A lower training loss alone does not prove good generalization; compare
-validation metrics and Generalization Gap."""),
-        ("Analysis", """ANALYSIS TAB
-
-Image Source:
-• Load from Folders — reads images directly from the selected SAMPLES category.
-  No model is loaded and no prediction is performed.
-• Run Model Analysis — loads model.keras, preprocesses every image in the chosen
-  category and groups results by predicted class.
-
-The main button changes automatically:
-• “Load Images” in folder mode;
-• “Run Analysis” in model mode.
-
-Category selector chooses which SAMPLES subfolder is used.
-The left tree shows source folders in folder mode and predicted classes after a
-completed model analysis. The number column shows image count.
-
-Click a folder/class to display its mosaic. In model mode each caption also
-shows prediction confidence.
-
-Buttons:
-• Clean — clears current analysis results and restores the source folder tree.
-• Delete Image — permanently deletes the selected source image from disk.
-• Refresh — rescans SAMPLES and rebuilds the folder tree.
-
-Delete Image cannot be undone. Select the image carefully.
-
-If Run Analysis fails, verify model.keras, Labels.txt/class order, ImgDim, Colour
-and the number of model output classes. Read Console for the exact traceback."""),
-        ("Charts & Reports", """CHARTS
-
-“Refresh Charts” redraws history from the latest training result.
-
-Loss:
-• loss — training loss;
-• val_loss — validation loss.
-If loss falls while val_loss rises, the model is probably overfitting.
-
-Accuracy:
-• accuracy — training classification accuracy;
-• val_accuracy — validation classification accuracy.
-A large persistent difference suggests weak generalization.
-
-Generalization Gap = accuracy - val_accuracy.
-One line is correct because this chart already represents a difference.
-Near zero is usually desirable. A growing positive gap can indicate overfitting.
-
-ANALYSIS REPORTS
-
-“Refresh Reports” rescans feature_analysis and metric_learning_analysis.
-Each PNG uses the available width while preserving its original aspect ratio.
-Reports are arranged one per row with vertical scrolling.
-
-Typical files:
-• class_counts — number of images in every class;
-• class_intra_distance — compactness inside each class;
-• inter_class_distance — separation between classes;
-• class_similarity_heatmap / similarity_heatmap — pairwise similarity;
-• embedding_distribution — visual distribution of feature embeddings.
-
-Good classification accuracy can coexist with a poor embedding distribution.
-Use both training charts and analysis reports before accepting a model."""),
-        ("Console", """CONSOLE AND DIAGNOSTICS
-
-Console displays the current Python log from my_project/app.log.
-The log is reset every time the application starts.
-
-Use Console to verify:
-• settings were loaded;
-• training or analysis entered the worker thread;
-• data preparation is progressing;
-• epochs and batches are advancing;
-• model files were saved;
-• the exact exception and traceback after a failure.
-
-Common symptoms:
-• “SAMPLES folder not found” — wrong Model Folder was selected.
-• “model.keras not found” — model analysis cannot run before a model exists.
-• shape mismatch — ImgDim, Colour, classes or architecture differ from the model.
-• out of memory — reduce BatchSize, MaxBatchSize or ImgDim.
-• validation becomes worse — lower LearningRate or strengthen regularization.
-
-The interface status is a short summary; Console is the authoritative detailed
-diagnostic view."""),
-        ("Buttons", """BUTTON REFERENCE
-
-GLOBAL
-• Help — opens this bilingual guide.
-• Select Model Folder — selects the model/dataset root directory.
-• Save — writes the folder and every field to my_project/settings.json.
-
-TRAINING
-• Start Trainer — below the progress bar; saves settings and launches training.
-• Unlock — unlocks advanced Training fields with an authorized password.
-• Lock — protects all Training fields except Epochs again.
-• Change Password — after unlocking, requests the new password twice and saves it.
-• Release Model — clears loaded Keras/TensorFlow resources.
-
-ANALYSIS
-• Load Images — displays images from the selected SAMPLES folder.
-• Run Analysis — predicts the selected folder with model.keras.
-• Clean — removes current in-memory analysis results.
-• Delete Image — permanently deletes the selected image file.
-• Refresh — rescans class folders and image counts.
-
-CHARTS
-• Refresh Charts — redraws Loss, Accuracy and Generalization Gap.
-
-ANALYSIS REPORTS
-• Refresh Reports — rescans report folders and reloads PNG files.
-
-HELP
-• English / Українська — changes help language.
-• Section tabs — jump directly to a topic.
-• Close — closes Help without changing program settings."""),
-        ("Base Settings", """BASE SETTINGS REFERENCE
-
-TrainingMode — selects quick, normal, accurate or user behavior. Selecting a
-preset updates several advanced fields. Use user for fully manual control.
-
-Epochs — full passes through the training dataset.
-Start: 5–20. Too low underfits; too high wastes time or overfits.
-
-BatchSize — images processed in one optimization step.
-Start: 16 or 32. Reduce to 8 on low VRAM. Large values can be faster but require
-more memory and may generalize differently.
-
-ImgDim — square input image size in pixels.
-Typical: 64–128. Larger values preserve detail but increase memory and time.
-Changing ImgDim can make an existing model incompatible.
-
-ValidSplit — fraction reserved for validation.
-Typical: 0.1 or 0.2. Too small gives noisy validation; too large reduces training
-data, especially for small datasets.
-
-Colour — RGB or GRAY input.
-Use RGB when color matters. Use GRAY only when color is irrelevant.
-Changing Colour changes model input channels.
-
-ChooseModeMl:
-• FastCNN — light and fast;
-• BalancedCNN — default balance;
-• ComplexCNN — deeper and slower, useful for difficult data.
-Architecture must match an existing model.
-
-Device — backend/device identifier used by the project. Keep C2S10 unless the
-processing pipeline explicitly requires another value.
-
-LearningRate — optimizer step size.
-Start near 0.0005. Too high causes unstable loss; too low learns very slowly.
-
-WeightDecay — optimizer weight penalty.
-Typical: 0.0001–0.01. Helps overfitting; excessive values suppress learning.
-
-DropoutRate1/2/3 — fraction of activations dropped during training.
-Typical progression: 0.2 / 0.3 / 0.4. Too much dropout causes underfitting.
-
-L2Regularization — squared-weight penalty.
-Typical: 0.0001–0.01. Increase carefully when train quality greatly exceeds
-validation quality."""),
-        ("Advanced Settings", """ADVANCED SETTINGS REFERENCE
-
-MonitorMetric — metric used by EarlyStopping and ReduceLROnPlateau.
-val_loss is usually the most stable; val_accuracy prioritizes classification.
-
-EarlyStoppingPatience — epochs without improvement before stopping.
-Typical: 5–12. Too low may stop normal fluctuations; too high wastes time.
-
-ReduceLRPatience — epochs without improvement before reducing LearningRate.
-Typical: 2–6. It should normally be lower than EarlyStoppingPatience.
-
-ReduceLRFactor — multiplier applied to LearningRate.
-Typical: 0.3–0.5. Example: 0.5 halves the learning rate.
-
-SaveBestOnly — saves only the best monitored checkpoint. Recommended: True.
-RestoreBestWeights — restores the best weights after training. Recommended: True.
-
-UseEfficientLoader — optimized loading for large datasets.
-Recommended: True for large datasets; either mode is acceptable for small tests.
-
-MaxBatchSize — upper limit for automatic batch growth.
-Reduce it when GPU memory is unstable.
-
-MaxImagesPerClass — optional per-class limit. 0 means unlimited.
-Use 100–500 only for quick experiments or controlled balancing.
-
-EfficientLoaderMinTotal — total-image threshold for efficient loading.
-EfficientLoaderMinClass — per-class threshold for efficient loading.
-AutoBatchSizeThreshold — dataset size at which automatic batch logic activates.
-
-UseMetricLearning — enables embedding-oriented metric learning.
-Keep False unless distances between embeddings are an explicit requirement.
-
-MetricLearningType — metric objective, such as triplet, center or combined.
-EmbeddingDim — embedding vector length. Typical: 64–256; start at 128.
-TripletMargin — required positive/negative distance gap. Typical: 0.2–1.0.
-CenterLossAlpha — update strength for class centers.
-CenterLossFactor — contribution of center loss to total loss.
-
-Metric-learning values interact strongly. Change one group at a time and inspect
-embedding_distribution, intra-class distance and inter-class distance reports."""),
-        ("Developer", """DEVELOPER
-
-Developer company: MicrOptik
-Developer: Cherekh Yurii
-Email: uzfm@ukr.net
-Phone: +380931041315
-Messengers: Viber, Telegram, WhatsApp, Signal"""),
-    ],
-    "Українська": [
-        ("Усі поля Training", "__TRAINING_FIELDS__"),
-        ("Швидкий старт", """ШВИДКИЙ СТАРТ
-
-1. Натисни «Select Model Folder» і вибери кореневу папку моделі.
-2. Перевір, що в ній є SAMPLES з окремою підпапкою для кожного класу.
-3. Вибери Training Mode або введи власні значення.
-4. Натисни «Save» — усі параметри запишуться в my_project/settings.json.
-5. Задай Epochs. Training є останньою вкладкою, а її розширені поля захищені паролем.
-6. Натисни «Start Trainer» зліва під смугою прогресу.
-7. Стеж за статусом, ETA, епохою, прогресом, loss і accuracy зліва.
-8. Перша вкладка Analysis завантажує вихідні зображення або запускає модель.
-9. Charts показує історію навчання, Analysis Reports — готові PNG-звіти.
-10. Якщо операція зупинилась або впала, відкрий Console.
-
-Рекомендований перший запуск:
-• Training Mode: normal
-• Epochs: 5
-• BatchSize: 16 або 32
-• ImgDim: 100
-• ValidSplit: 0.1
-• LearningRate: 0.0005
-
-"""),
-        ("Папка моделі", """ПАПКА МОДЕЛІ ТА СТРУКТУРА ФАЙЛІВ
-
-«Select Model Folder» вибирає корінь проєкту/моделі, а не окремий клас.
-«Save» зберігає шлях і всі значення в settings.json.
-
-Очікувана структура:
-ModelRoot/
-  SAMPLES/
-    ClassA/
-      image_001.png
-    ClassB/
-      image_002.png
-  model.keras
-  best_model.keras
-  Settings.txt
-  feature_analysis/
-  metric_learning_analysis/
-
-SAMPLES обов’язкова для навчання й аналізу з папок. Кожна безпосередня
-підпапка SAMPLES є окремим класом, а її назва стає міткою класу.
-
-model.keras — основна збережена модель. Продовження навчання можливе лише коли
-розмір входу, колір, кількість класів і архітектура сумісні.
-
-best_model.keras — найкращий checkpoint за контрольованою validation-метрикою.
-Settings.txt — текстовий звіт. Папки feature_analysis і
-metric_learning_analysis містять PNG для Analysis Reports.
-
-Типові помилки: вибрати SAMPLES замість ModelRoot; покласти файли без папок
-класів; змінити ImgDim/Colour/класи для старої моделі; перейменувати класи після
-навчання."""),
-        ("Навчання", """ПРОЦЕС НАВЧАННЯ
-
-Training Mode:
-• quick — швидкий експеримент;
-• normal — збалансований режим за замовчуванням;
-• accurate — повільніше, але з більшою терплячістю;
-• user — використовує всі ручні значення без автозаміни.
-
-Training є останньою вкладкою. Поки вона заблокована, можна змінювати тільки
-Epochs. Введи пароль адміністратора або власний збережений пароль і натисни
-«Unlock», щоб редагувати розширені параметри та користуватися «Release Model».
-«Lock» знову блокує всі поля, крім Epochs. Після розблокування натисни
-«Change Password», двічі введи новий пароль і натисни «Save». Власний пароль
-зберігається як хеш, а не відкритий текст.
-
-«Start Trainer» розташована зліва безпосередньо під смугою прогресу. Кнопка
-спочатку зберігає параметри, потім запускає навчання у фоновому Python-потоці.
-Оператор може змінити Epochs і запустити навчання без розблокування розширених
-полів. Інтерфейс залишається активним.
-
-Показники зліва:
-• Status — поточний стан або коротка помилка;
-• Progress / Progress % — виконана частина;
-• ETA — оцінка часу до завершення;
-• Epoch — поточна/загальна епоха;
-• Loss — функція втрат на train;
-• Train Class Acc — точність на train;
-• Val Loss і Val Class Acc — показники на validation;
-• Quality — підсумок доступних звітів якості.
-
-«Release Model» очищає ресурси TensorFlow/Keras і пам’ять. Використовуй після
-невдалого завантаження або якщо GPU-пам’ять не звільнилась.
-
-Не закривай програму під час навчання. Низький train loss сам по собі не означає
-хорошу модель — порівнюй validation і Generalization Gap."""),
-        ("Аналіз", """ВКЛАДКА ANALYSIS
-
-Image Source:
-• Load from Folders — просто читає зображення з вибраної категорії SAMPLES;
-• Run Model Analysis — завантажує model.keras, обробляє всі зображення категорії
-  й групує їх за передбаченим класом.
-
-Основна кнопка автоматично змінюється:
-• «Load Images» для папок;
-• «Run Analysis» для моделі.
-
-Список категорій вибирає підпапку SAMPLES. Ліве дерево показує папки у звичайному
-режимі та передбачені класи після модельного аналізу. Колонка Images — кількість.
-
-Клік по папці/класу відкриває мозаїку. Після аналізу біля назви картинки
-показується впевненість прогнозу.
-
-Кнопки:
-• Clean — очищає результат аналізу й повертає дерево папок;
-• Delete Image — назавжди видаляє вибраний вихідний файл;
-• Refresh — повторно сканує SAMPLES.
-
-Delete Image не можна скасувати. Якщо аналіз падає, перевір model.keras,
-Labels.txt/порядок класів, ImgDim, Colour і кількість виходів моделі."""),
-        ("Графіки і звіти", """CHARTS
-
-«Refresh Charts» перемальовує історію останнього навчання.
-
-Loss показує loss і val_loss. Якщо loss падає, а val_loss росте — ймовірне
-перенавчання.
-
-Accuracy показує accuracy і val_accuracy. Великий стабільний розрив означає
-слабку узагальнювальну здатність.
-
-Generalization Gap = accuracy - val_accuracy.
-Одна лінія правильна, бо це вже різниця двох метрик. Значення близьке до нуля
-зазвичай краще; ріст додатного gap може означати перенавчання.
-
-ANALYSIS REPORTS
-
-«Refresh Reports» повторно сканує feature_analysis і metric_learning_analysis.
-Кожен PNG займає доступну ширину, але зберігає власні пропорції. Один звіт
-розташовується в одному рядку; навігація — вертикальною прокруткою.
-
-class_counts — кількість зображень; class_intra_distance — компактність класів;
-inter_class_distance — відстані між класами; heatmap — попарна схожість;
-embedding_distribution — розподіл ознак. Висока accuracy не гарантує хорошого
-embedding, тому перевіряй і графіки навчання, і звіти."""),
-        ("Консоль", """КОНСОЛЬ І ДІАГНОСТИКА
-
-Console показує поточний Python-лог із my_project/app.log. Файл очищається при
-кожному запуску програми.
-
-У консолі перевіряй: завантаження settings; запуск worker; підготовку даних;
-batch/epoch прогрес; збереження моделі; точний exception і traceback.
-
-Типові проблеми:
-• SAMPLES folder not found — вибрано неправильний корінь;
-• model.keras not found — ще немає моделі для аналізу;
-• shape mismatch — не збігаються ImgDim, Colour, класи або архітектура;
-• out of memory — зменш BatchSize, MaxBatchSize або ImgDim;
-• validation погіршується — зменш LearningRate або відрегулюй regularization.
-
-Статус зліва — короткий підсумок. Console — головне джерело детальної причини."""),
-        ("Кнопки", """ДОВІДНИК КНОПОК
-
-ЗАГАЛЬНІ
-• Help — відкриває цей двомовний довідник.
-• Select Model Folder — вибирає корінь моделі/датасету.
-• Save — записує шлях і всі поля в my_project/settings.json.
-
-TRAINING
-• Start Trainer — під смугою прогресу; зберігає параметри й запускає навчання.
-• Unlock — відкриває розширені поля через авторизований пароль.
-• Lock — знову блокує всі поля Training, крім Epochs.
-• Change Password — після розблокування просить двічі ввести й зберігає новий пароль.
-• Release Model — звільняє ресурси Keras/TensorFlow.
-
-ANALYSIS
-• Load Images — показує файли вибраної папки SAMPLES.
-• Run Analysis — робить прогноз model.keras.
-• Clean — очищає результат у пам’яті.
-• Delete Image — назавжди видаляє вибране зображення.
-• Refresh — повторно сканує класи та кількість файлів.
-
-CHARTS
-• Refresh Charts — оновлює Loss, Accuracy і Generalization Gap.
-
-ANALYSIS REPORTS
-• Refresh Reports — повторно завантажує PNG-звіти.
-
-HELP
-• English / Українська — перемикає мову.
-• Тематичні вкладки — швидкий перехід до розділу.
-• Close — закриває довідник без зміни налаштувань."""),
-        ("Базові параметри", """БАЗОВІ ПАРАМЕТРИ
-
-TrainingMode — quick, normal, accurate або user. Preset змінює частину
-розширених полів; user залишає ручні значення.
-
-Epochs — повні проходи по датасету. Почни з 5–20. Замало — недонавчання,
-забагато — зайвий час або перенавчання.
-
-BatchSize — зображення на один крок. Почни з 16/32, для малої VRAM — 8.
-
-ImgDim — квадратний розмір входу. Типово 64–128. Більше — більше деталей,
-пам’яті та часу. Зміна може зробити стару модель несумісною.
-
-ValidSplit — частка validation, зазвичай 0.1 або 0.2.
-
-Colour — RGB або GRAY. RGB, якщо колір важливий; GRAY — якщо ні.
-
-ChooseModeMl: FastCNN — швидкий; BalancedCNN — основний; ComplexCNN — глибший.
-
-Device — ідентифікатор режиму backend. Залиш C2S10 без спеціальної причини.
-
-LearningRate — крок оптимізатора. Старт 0.0005. Завеликий робить loss
-нестабільним, замалий дуже сповільнює навчання.
-
-WeightDecay — штраф ваг, типово 0.0001–0.01.
-DropoutRate1/2/3 — частка вимкнених активацій; орієнтир 0.2/0.3/0.4.
-L2Regularization — L2-штраф, типово 0.0001–0.01.
-Надмірна regularization призводить до недонавчання."""),
-        ("Розширені параметри", """РОЗШИРЕНІ ПАРАМЕТРИ
-
-MonitorMetric — метрика для EarlyStopping і ReduceLROnPlateau. val_loss
-зазвичай стабільніша; val_accuracy орієнтується на точність.
-
-EarlyStoppingPatience — епохи без покращення до зупинки, типово 5–12.
-ReduceLRPatience — епохи до зменшення LearningRate, типово 2–6.
-ReduceLRFactor — множник, типово 0.3–0.5; 0.5 ділить LR навпіл.
-
-SaveBestOnly — зберігати лише найкращий checkpoint. Рекомендовано True.
-RestoreBestWeights — повернути найкращі ваги. Рекомендовано True.
-
-UseEfficientLoader — оптимізоване завантаження великих датасетів.
-MaxBatchSize — верхня межа автоматичного batch.
-MaxImagesPerClass — ліміт на клас; 0 означає без обмеження.
-EfficientLoaderMinTotal — поріг загальної кількості зображень.
-EfficientLoaderMinClass — поріг кількості на клас.
-AutoBatchSizeThreshold — поріг автоматичної логіки batch.
-
-UseMetricLearning — вмикає навчання embedding-відстаней. Залиш False, якщо
-відстані ознак не є окремою вимогою.
-
-MetricLearningType — triplet, center або combined.
-EmbeddingDim — довжина embedding, типово 64–256, старт 128.
-TripletMargin — потрібний розрив відстаней, типово 0.2–1.0.
-CenterLossAlpha — швидкість оновлення центрів класів.
-CenterLossFactor — внесок center loss у загальну функцію втрат.
-
-Змінюй metric-learning параметри по одній групі й перевіряй
-embedding_distribution, intra-class та inter-class distance."""),
-        ("Розробник", """РОЗРОБНИК
-
-Компанія розробника: MicrOptik
-Розробник: Cherekh Yurii
-Email: uzfm@ukr.net
-Телефон: +380931041315
-Месенджери: Viber, Telegram, WhatsApp, Signal"""),
-    ],
-}
-
+PRESETS = {}
 
 def button(text: str, slot, primary: bool = False) -> QPushButton:
     control = QPushButton(text)
@@ -929,10 +250,10 @@ class TrainerWindow(QMainWindow):
         metrics = QGridLayout()
         for index, (key, caption) in enumerate([
             ("eta", "ETA"), ("epoch", "Epoch"), ("percent", "Progress %"),
-            ("loss", "Loss"), ("accuracy", "Train Class Acc"),
-            ("val_loss", "Val Loss"), ("val_accuracy", "Val Class Acc"),
-            ("quality", "Embedding Quality"),
-            ("silhouette", "Silhouette"), ("distance_ratio", "Distance Ratio"),
+            ("accuracy", "Train Accuracy"),
+            ("val_accuracy", "Validation Accuracy"),
+            ("test_accuracy", "Test Accuracy"),
+            ("model_quality", "Model Quality"),
         ]):
             box = QLabel(f"{caption}\n—")
             box.setObjectName("metric")
@@ -987,11 +308,14 @@ class TrainerWindow(QMainWindow):
         grid = QGridLayout()
         groups = [
             ("Training Mode", ["TrainingMode"]),
-            ("Priority 1. Base", ["Epochs", "BatchSize", "ImgDim", "ValidSplit", "Colour", "ChooseModeMl", "Device"]),
-            ("Priority 2. Regularization", ["LearningRate", "WeightDecay", "DropoutRate1", "DropoutRate2", "DropoutRate3", "L2Regularization"]),
-            ("Priority 3. Control", ["MonitorMetric", "EarlyStoppingPatience", "ReduceLRPatience", "ReduceLRFactor", "SaveBestOnly", "RestoreBestWeights"]),
-            ("Priority 4. Large Datasets", ["UseEfficientLoader", "MaxBatchSize", "MaxImagesPerClass", "EfficientLoaderMinTotal", "EfficientLoaderMinClass", "AutoBatchSizeThreshold"]),
-            ("Priority 5. Metric Learning", ["UseMetricLearning", "MetricLearningType", "EmbeddingDim", "TripletMargin", "CenterLossAlpha", "CenterLossFactor"]),
+            (
+                "Model and Images",
+                ["Epochs", "BatchSize", "ImgDim", "Colour", "ChooseModeMl"],
+            ),
+            (
+                "Data Split",
+                ["SplitMode", "ValidSplit", "TestSplit"],
+            ),
         ]
         spec_map = {item[0]: item for item in FIELD_SPECS}
         for index, (title, keys) in enumerate(groups):
@@ -1004,6 +328,18 @@ class TrainerWindow(QMainWindow):
                     field.addItems(options or [])
                 else:
                     field = QLineEdit()
+                    if key in INTEGER_FIELDS:
+                        minimum = 0 if key == "RandomSeed" else 1
+                        field.setValidator(QIntValidator(minimum, 1_000_000, field))
+                    elif key in FLOAT_FIELD_RANGES:
+                        minimum, maximum = FLOAT_FIELD_RANGES[key]
+                        validator = QDoubleValidator(
+                            minimum, maximum, 9, field
+                        )
+                        validator.setNotation(
+                            QDoubleValidator.Notation.StandardNotation
+                        )
+                        field.setValidator(validator)
                 self.fields[key] = field
                 form.addRow(label, field)
             grid.addWidget(group, index // 2, index % 2)
@@ -1072,7 +408,9 @@ class TrainerWindow(QMainWindow):
         header.addStretch(1)
         header.addWidget(button("Refresh Reports", self.refresh_reports))
         layout.addLayout(header)
-        hint = QLabel("PNG reports loaded from feature_analysis and metric_learning_analysis.")
+        hint = QLabel(
+            "Independent classification and embedding reports from the test split."
+        )
         hint.setObjectName("muted")
         layout.addWidget(hint)
         self.report_scroll = QScrollArea()
@@ -1096,6 +434,10 @@ class TrainerWindow(QMainWindow):
         return page
 
     def show_help(self) -> None:
+        # Load the guide only after the operator presses Help. All text lives
+        # in help_content.py, not in the main window implementation.
+        from help_content import get_help_sections
+
         dialog = QDialog(self)
         dialog.setWindowTitle("ML MicrOptik — Help Guide")
         dialog.setWindowIcon(QIcon(str(ROOT / "AI.ico")))
@@ -1106,7 +448,7 @@ class TrainerWindow(QMainWindow):
         layout.addWidget(title)
         language_tabs = QTabWidget()
         language_tabs.setObjectName("helpLanguages")
-        for language, sections in HELP_SECTIONS.items():
+        for language, sections in get_help_sections().items():
             language_page = QWidget()
             page_layout = QHBoxLayout(language_page)
             page_layout.setContentsMargins(2, 2, 2, 2)
@@ -1119,10 +461,7 @@ class TrainerWindow(QMainWindow):
                 navigation.addItem(section_name)
                 guide = QTextEdit()
                 guide.setReadOnly(True)
-                if section_text == "__TRAINING_FIELDS__":
-                    guide.setHtml(training_help_html(language))
-                else:
-                    guide.setPlainText(section_text)
+                guide.setPlainText(section_text)
                 guide.setStyleSheet("font-size: 14px; line-height: 1.4; padding: 8px;")
                 guide.moveCursor(guide.textCursor().MoveOperation.Start)
                 stack.addWidget(guide)
@@ -1273,18 +612,9 @@ class TrainerWindow(QMainWindow):
             values.pop(TRAINING_PASSWORD_HASH_KEY, "") or ""
         )
         defaults = {
-            "TrainingMode": "normal", "Epochs": 5, "BatchSize": 32, "ImgDim": 100,
-            "ValidSplit": "0.1", "Colour": "RGB", "ChooseModeMl": "BalancedCNN",
-            "Device": "C2S10", "LearningRate": "0.0005", "WeightDecay": "0.01",
-            "DropoutRate1": "0.4", "DropoutRate2": "0.6", "DropoutRate3": "0.7",
-            "L2Regularization": "0.01", "MonitorMetric": "val_loss",
-            "EarlyStoppingPatience": 10, "ReduceLRPatience": 5, "ReduceLRFactor": "0.5",
-            "SaveBestOnly": "True", "RestoreBestWeights": "True",
-            "UseEfficientLoader": "True", "MaxBatchSize": 64, "MaxImagesPerClass": 0,
-            "EfficientLoaderMinTotal": 10000, "EfficientLoaderMinClass": 1000,
-            "AutoBatchSizeThreshold": 15000, "UseMetricLearning": "False",
-            "MetricLearningType": "triplet", "EmbeddingDim": 128,
-            "TripletMargin": "0.5", "CenterLossAlpha": "0.5", "CenterLossFactor": "0.003",
+            "TrainingMode": "normal", "Epochs": 20, "BatchSize": 32, "ImgDim": 100,
+            "SplitMode": "group", "ValidSplit": "0.1", "TestSplit": "0.1",
+            "Colour": "RGB", "ChooseModeMl": "BalancedCNN",
         }
         defaults.update(values)
         for key, value in defaults.items():
@@ -1295,7 +625,7 @@ class TrainerWindow(QMainWindow):
         if selected:
             self.dataset.setText(selected)
 
-    def save_settings(self) -> None:
+    def save_settings(self) -> bool:
         settings = self.collect_settings()
         if self.training_password_hash:
             settings[TRAINING_PASSWORD_HASH_KEY] = self.training_password_hash
@@ -1305,16 +635,23 @@ class TrainerWindow(QMainWindow):
             "use_loader_path": False,
         })
         self.status.setPlainText(result.get("status", "Settings saved"))
+        if not result.get("ok", True):
+            QMessageBox.warning(
+                self,
+                "Invalid Training Settings",
+                result.get("status", "Check the training settings."),
+            )
+            return False
         self.refresh_analysis_tree()
+        return True
 
     def apply_preset(self, mode: str) -> None:
-        if mode == "user":
-            return
         for key, value in PRESETS.get(mode, {}).items():
             self.set_widget_value(key, value)
 
     def start_training(self) -> None:
-        self.save_settings()
+        if not self.save_settings():
+            return
         result = backend.start_training(self.collect_settings())
         self.status.setPlainText(result.get("message", "Training requested"))
         if not result.get("ok"):
@@ -1332,28 +669,29 @@ class TrainerWindow(QMainWindow):
         self.progress.setValue(max(0, min(100, progress)))
         metrics = state.get("metrics") or {}
         quality_summary = state.get("model_quality") or {}
-        quality_value = quality_summary.get("embedding_quality")
-        try:
-            quality_display = f"{float(quality_value) * 100:.2f}%"
-        except (TypeError, ValueError):
-            quality_display = "—"
+        def percentage(value):
+            try:
+                return f"{float(value) * 100:.2f}%"
+            except (TypeError, ValueError):
+                return "—"
+
         values = {
             "eta": state.get("eta") or "—",
             "epoch": state.get("epoch_info") or "—",
             "percent": f"{progress}%",
-            "loss": metrics.get("loss", "—"),
-            "accuracy": metrics.get("accuracy", "—"),
-            "val_loss": metrics.get("val_loss", "—"),
-            "val_accuracy": metrics.get("val_accuracy", "—"),
-            "quality": quality_display,
-            "silhouette": quality_summary.get("silhouette", "—"),
-            "distance_ratio": quality_summary.get("distance_ratio", "—"),
+            "accuracy": percentage(metrics.get("accuracy")),
+            "val_accuracy": percentage(metrics.get("val_accuracy")),
+            "test_accuracy": percentage(quality_summary.get("test_accuracy")),
+            "model_quality": percentage(
+                quality_summary.get("model_quality")
+            ),
         }
         captions = {
             "eta": "ETA", "epoch": "Epoch", "percent": "Progress %",
-            "loss": "Loss", "accuracy": "Train Class Acc", "val_loss": "Val Loss",
-            "val_accuracy": "Val Class Acc", "quality": "Embedding Quality",
-            "silhouette": "Silhouette", "distance_ratio": "Distance Ratio",
+            "accuracy": "Train Accuracy",
+            "val_accuracy": "Validation Accuracy",
+            "test_accuracy": "Test Accuracy",
+            "model_quality": "Model Quality",
         }
         for key, value in values.items():
             if isinstance(value, float):
@@ -1554,7 +892,9 @@ class TrainerWindow(QMainWindow):
                 card = QFrame()
                 card.setObjectName("card")
                 card_layout = QVBoxLayout(card)
-                caption = QLabel(file_info["name"])
+                caption = QLabel(
+                    file_info.get("display_name", file_info["name"])
+                )
                 caption.setStyleSheet("font-size: 14px; font-weight: 700; color: #e6edf3;")
                 image = QLabel()
                 image.setAlignment(Qt.AlignmentFlag.AlignCenter)

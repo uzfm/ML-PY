@@ -10,6 +10,7 @@ from pathlib import Path
 QT_DIR = Path(__file__).resolve().parent
 ROOT = QT_DIR.parent
 ENTRY = QT_DIR / "main.py"
+HELP_CONTENT = QT_DIR / "help_content.py"
 ICON = ROOT / "AI.ico"
 APP_NAME = "ML_MicrOptik"
 DIST_ROOT = QT_DIR / "dist"
@@ -42,7 +43,7 @@ def run(command: list[str]) -> None:
 
 
 def ensure_files() -> None:
-    for path in (ENTRY, ICON, ROOT / "my_project" / "settings.json"):
+    for path in (ENTRY, HELP_CONTENT, ICON, ROOT / "my_project" / "settings.json"):
         if not path.exists():
             fail(f"Required file not found: {path}")
     run([sys.executable, "-m", "PyInstaller", "--version"])
@@ -66,6 +67,7 @@ def build_exe() -> None:
         "--paths", str(ROOT / "my_project"),
         "--hidden-import", "TenserflowML",
         "--hidden-import", "train_model",
+        "--hidden-import", "help_content",
         "--hidden-import", "tensorflow",
         "--hidden-import", "keras",
         "--hidden-import", "sklearn",
@@ -113,7 +115,7 @@ def copy_runtime_files() -> None:
     # that are loaded dynamically by the training backend.
     for name in (
         "TenserflowML.py", "embedding_analyzer.py", "konvertToOnix.py",
-        "metric_learning.py", "Predict.py", "README.md",
+        "Predict.py", "README.md",
     ):
         source = ROOT / name
         if source.exists():

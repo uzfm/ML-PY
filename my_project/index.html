@@ -229,27 +229,21 @@
           <div class="monitor"><div class="label">ETA</div><div class="value" id="etaValue">--:--</div></div>
           <div class="monitor"><div class="label">Epoch</div><div class="value" id="epochValue">-</div></div>
           <div class="monitor"><div class="label">Progress %</div><div class="value" id="percentValue">0%</div></div>
-          <div class="monitor"><div class="label">Loss</div><div class="value" id="lossValue">-</div></div>
-          <div class="monitor"><div class="label">Train Class Acc</div><div class="value" id="accValue">-</div></div>
-          <div class="monitor"><div class="label">Val Loss</div><div class="value" id="valLossValue">-</div></div>
-          <div class="monitor"><div class="label">Val Class Acc</div><div class="value" id="valAccValue">-</div></div>
+          <div class="monitor"><div class="label">Train Accuracy</div><div class="value" id="accValue">-</div></div>
+          <div class="monitor"><div class="label">Validation Accuracy</div><div class="value" id="valAccValue">-</div></div>
         </div>
         <div class="small" style="margin-top:10px;">
-          Classification accuracy shows correct class predictions on the train/validation split. It does not prove that the embedding space is well separated; check Charts/Analysis for embedding distribution and class-distance quality.
+          Training and validation guide learning. Final quality must be checked on the independent test split.
         </div>
         <div class="prio" style="margin-top:14px;">
           <h3>Model Quality</h3>
           <div class="monitor-grid">
-            <div class="monitor"><div class="label">Saved Val Acc</div><div class="value" id="qualityOverallAcc">-</div></div>
-            <div class="monitor"><div class="label">Val Class Acc</div><div class="value" id="qualityValAcc">-</div></div>
-            <div class="monitor"><div class="label">External Test Acc</div><div class="value" id="qualityExternalAcc">-</div></div>
-            <div class="monitor"><div class="label">Silhouette</div><div class="value" id="qualitySilhouette">-</div></div>
-            <div class="monitor"><div class="label">Distance Ratio</div><div class="value" id="qualityDistanceRatio">-</div></div>
-            <div class="monitor"><div class="label">Embedding Quality</div><div class="value" id="qualityEmbedding">-</div></div>
-            <div class="monitor"><div class="label">Quality</div><div class="value" id="qualityLabel">-</div></div>
+            <div class="monitor"><div class="label">Model Quality</div><div class="value" id="qualityModel">-</div></div>
+            <div class="monitor"><div class="label">Test Accuracy</div><div class="value" id="qualityTestAcc">-</div></div>
+            <div class="monitor"><div class="label">Status</div><div class="value" id="qualityLabel">-</div></div>
           </div>
           <div class="small" id="qualityHint" style="margin-top:10px;">
-            Distance Ratio compares average inter-class distance to intra-class distance. Higher is better. Use charts to confirm the visual distribution.
+            Independent test is isolated before training and is not used by callbacks.
           </div>
         </div>
       </div>
@@ -272,7 +266,6 @@
                   <option value="quick">Quick training</option>
                   <option value="normal" selected>Balanced training</option>
                   <option value="accurate">Accurate training</option>
-                  <option value="user">Custom training</option>
                 </select>
               </div>
               <div class="full small" id="trainingModeHint" style="margin-top:2px;">
@@ -286,59 +279,21 @@
               <button id="trainBtn" class="primary" onclick="startTraining()">Start Training</button>
             </div>
             <div class="prio">
-              <h3>Priority 1. Base</h3>
+              <h3>Model and Images</h3>
               <div class="prio-grid">
-                <div><label style="margin-top:0">Epochs</label><input id="epochs" type="number" value="5" /></div>
+                <div><label style="margin-top:0">Epochs</label><input id="epochs" type="number" value="20" /></div>
                 <div><label style="margin-top:0">BatchSize</label><input id="batchSize" type="number" value="32" /></div>
                 <div><label style="margin-top:0">ImgDim</label><input id="imgDim" type="number" value="100" /></div>
-                <div><label style="margin-top:0">ValidSplit</label><input id="validSplit" type="text" value="0.1" /></div>
                 <div><label style="margin-top:0">Colour</label><select id="colour"><option>RGB</option><option>GRAY</option></select></div>
-                <div><label style="margin-top:0">ChooseModeMl</label><select id="mode"><option value="FastCNN">Quick</option><option value="BalancedCNN">Balanced</option><option value="ComplexCNN">Complex</option></select></div>
-                <div class="full"><label style="margin-top:0">Device</label><input id="device" type="text" value="C2S10" /></div>
+                <div><label style="margin-top:0">ChooseModeMl</label><select id="mode"><option value="FastCNN">Quick</option><option value="BalancedCNN" selected>Balanced</option><option value="ComplexCNN">Complex</option></select></div>
               </div>
             </div>
             <div class="prio">
-              <h3>Priority 2. Regularization</h3>
+              <h3>Data Split</h3>
               <div class="prio-grid">
-                <div><label style="margin-top:0">LearningRate</label><input id="learningRate" type="text" value="0.0005" /></div>
-                <div><label style="margin-top:0">WeightDecay</label><input id="weightDecay" type="text" value="0.01" /></div>
-                <div><label style="margin-top:0">Dropout1</label><input id="dropout1" type="text" value="0.4" /></div>
-                <div><label style="margin-top:0">Dropout2</label><input id="dropout2" type="text" value="0.6" /></div>
-                <div><label style="margin-top:0">Dropout3</label><input id="dropout3" type="text" value="0.7" /></div>
-                <div><label style="margin-top:0">L2</label><input id="l2" type="text" value="0.01" /></div>
-              </div>
-            </div>
-            <div class="prio">
-              <h3>Priority 3. Control</h3>
-              <div class="prio-grid">
-                <div><label style="margin-top:0">MonitorMetric</label><input id="monitorMetric" type="text" value="val_loss" /></div>
-                <div><label style="margin-top:0">EarlyPatience</label><input id="earlyPatience" type="number" value="10" /></div>
-                <div><label style="margin-top:0">ReducePatience</label><input id="reducePatience" type="number" value="5" /></div>
-                <div><label style="margin-top:0">ReduceFactor</label><input id="reduceFactor" type="text" value="0.5" /></div>
-                <div><label style="margin-top:0">SaveBestOnly</label><select id="saveBestOnly"><option>True</option><option>False</option></select></div>
-                <div><label style="margin-top:0">RestoreBestWeights</label><select id="restoreBestWeights"><option>True</option><option>False</option></select></div>
-              </div>
-            </div>
-            <div class="prio">
-              <h3>Priority 4. Large Datasets</h3>
-              <div class="prio-grid">
-                <div><label style="margin-top:0">UseEfficientLoader</label><select id="useEfficientLoader"><option>True</option><option>False</option></select></div>
-                <div><label style="margin-top:0">MaxBatchSize</label><input id="maxBatchSize" type="number" value="64" /></div>
-                <div><label style="margin-top:0">MaxImagesPerClass</label><input id="maxImagesPerClass" type="number" value="0" /></div>
-                <div><label style="margin-top:0">EfficientMinTotal</label><input id="efficientMinTotal" type="number" value="10000" /></div>
-                <div><label style="margin-top:0">EfficientMinClass</label><input id="efficientMinClass" type="number" value="1000" /></div>
-                <div><label style="margin-top:0">AutoBatchThreshold</label><input id="autoBatchThreshold" type="number" value="15000" /></div>
-              </div>
-            </div>
-            <div class="prio">
-              <h3>Priority 5. Metric Learning</h3>
-              <div class="prio-grid">
-                <div><label style="margin-top:0">UseMetricLearning</label><select id="useMetricLearning"><option>False</option><option>True</option></select></div>
-                <div><label style="margin-top:0">MetricType</label><input id="metricType" type="text" value="triplet" /></div>
-                <div><label style="margin-top:0">EmbeddingDim</label><input id="embeddingDim" type="number" value="128" /></div>
-                <div><label style="margin-top:0">TripletMargin</label><input id="tripletMargin" type="text" value="0.5" /></div>
-                <div><label style="margin-top:0">CenterAlpha</label><input id="centerAlpha" type="text" value="0.5" /></div>
-                <div><label style="margin-top:0">CenterFactor</label><input id="centerFactor" type="text" value="0.003" /></div>
+                <div><label style="margin-top:0">SplitMode</label><select id="splitMode"><option value="group">Group (recommended)</option><option value="stratified_random">Stratified random (legacy)</option></select></div>
+                <div><label style="margin-top:0">ValidSplit</label><input id="validSplit" type="text" value="0.1" /></div>
+                <div><label style="margin-top:0">TestSplit</label><input id="testSplit" type="text" value="0.1" /></div>
               </div>
             </div>
             <div></div>
@@ -425,10 +380,6 @@
             <div class="chart-box"><canvas id="chartAccuracy" width="520" height="260"></canvas></div>
             <div class="chart-box"><canvas id="chartAnalysis" width="520" height="260"></canvas></div>
           </div>
-          <div style="height:16px"></div>
-          <div class="small">Metric Learning Reports</div>
-          <div style="height:10px"></div>
-          <div class="metric-gallery" id="metricGallery">Loading reports...</div>
         </div>
         <div id="panelConsole" class="panel">
           <h2>Console</h2>
@@ -471,8 +422,28 @@
         </div>
         <div class="prio">
           <h3>ValidSplit</h3>
-          <div class="small">Fraction of data held out for validation. This shows how the model performs on unseen samples.</div>
-          <div class="small" style="margin-top:8px;">Recommended: 0.1 or 0.2. Keep it smaller for small datasets.</div>
+          <div class="small">Fraction reserved for validation during training. It is never used to update model weights.</div>
+          <div class="small" style="margin-top:8px;">Recommended: 0.1. Validation and test fractions together must be below 1.</div>
+        </div>
+        <div class="prio">
+          <h3>TestSplit</h3>
+          <div class="small">Independent final test fraction. It is evaluated only after training and produces the classification report, confusion matrix, and prediction list.</div>
+          <div class="small" style="margin-top:8px;">Recommended: 0.1-0.2. Do not tune the model using this result repeatedly.</div>
+        </div>
+        <div class="prio">
+          <h3>SplitMode</h3>
+          <div class="small"><b>Group</b> keeps every frame from one physical granule, production series, or batch in exactly one split. <b>Stratified random</b> is only for truly independent single images or old flat datasets.</div>
+          <div class="small" style="margin-top:8px;">Recommended: Group. Random image splitting can produce unrealistically high validation accuracy when the same object appears in multiple frames.</div>
+        </div>
+        <div class="prio">
+          <h3>GroupSource / GroupRegex</h3>
+          <div class="small">Parent folder expects folders such as <code>SAMPLES/Good/Batch_001/*.bmp</code>. Filename pattern extracts a group from names such as <code>granule_0042_frame_001.bmp</code>.</div>
+          <div class="small" style="margin-top:8px;">The pattern must contain a named <code>group</code> capture or one ordinary capture group. Each class needs at least three groups.</div>
+        </div>
+        <div class="prio">
+          <h3>RandomSeed / ClassWeightMode</h3>
+          <div class="small">RandomSeed makes the split, augmentation, and initial model weights reproducible. Auto class weights compensate for class imbalance using training data only.</div>
+          <div class="small" style="margin-top:8px;">Recommended: seed 42 and Auto, unless the real production class distribution is intentionally represented.</div>
         </div>
         <div class="prio">
           <h3>Colour</h3>
@@ -486,8 +457,8 @@
         </div>
         <div class="prio">
           <h3>Device</h3>
-          <div class="small">Execution mode or device identifier. Used internally to select GPU/CPU behavior.</div>
-          <div class="small" style="margin-top:8px;">Recommended: leave it unchanged unless you know why you need a different value.</div>
+          <div class="small">Product/model identifier saved with the training configuration and exported model.</div>
+          <div class="small" style="margin-top:8px;">Recommended: B1S2.</div>
         </div>
         <div class="prio">
           <h3>LearningRate</h3>
@@ -530,29 +501,9 @@
           <div class="small" style="margin-top:8px;">Recommended: keep both set to `True`.</div>
         </div>
         <div class="prio">
-          <h3>UseEfficientLoader</h3>
-          <div class="small">Enable a more efficient loader for large datasets. Useful when there are many images and standard loading is slow.</div>
-          <div class="small" style="margin-top:8px;">Recommended: `True` for large datasets, `False` for small tests.</div>
-        </div>
-        <div class="prio">
-          <h3>MaxBatchSize / AutoBatchThreshold</h3>
-          <div class="small">Limits for automatically increasing batch size on large datasets.</div>
-          <div class="small" style="margin-top:8px;">Recommended: do not raise these without a reason, especially if VRAM is limited.</div>
-        </div>
-        <div class="prio">
-          <h3>MaxImagesPerClass</h3>
-          <div class="small">Limits the number of images per class. Useful when classes are imbalanced or the dataset is huge.</div>
-          <div class="small" style="margin-top:8px;">Recommended: 0 means no limit. For tests, use 100-500.</div>
-        </div>
-        <div class="prio">
-          <h3>UseMetricLearning</h3>
-          <div class="small">Enable metric learning mode. Use only if you really need this approach in the project.</div>
-          <div class="small" style="margin-top:8px;">Recommended: keep `False` unless you know why you need it.</div>
-        </div>
-        <div class="prio">
-          <h3>MetricLearningType / EmbeddingDim / TripletMargin / CenterLoss*</h3>
-          <div class="small">Metric learning parameters: loss type, embedding size, margin, and center loss coefficients.</div>
-          <div class="small" style="margin-top:8px;">Recommended: change only if you intentionally work with metric learning and understand the loss setup.</div>
+          <h3>MaxBatchSize</h3>
+          <div class="small">Hard upper limit applied to BatchSize before dataset creation. It prevents an accidental oversized batch from exhausting RAM or GPU memory.</div>
+          <div class="small" style="margin-top:8px;">Recommended: 32-64. The effective batch size is the smaller of BatchSize and MaxBatchSize.</div>
         </div>
       </div>
       <div style="height:16px"></div>
@@ -623,117 +574,11 @@
       document.getElementById('tabConsole').classList.toggle('active', name === 'console');
       if (name === 'charts') {
         refreshCharts();
-        loadMetricReports();
       }
     }
 
     function applyTrainingMode(mode) {
-      const presets = {
-        quick: {
-          hint: 'Quick mode: faster accuracy gains with lighter regularization.',
-          values: {
-            learningRate: '0.0012',
-            weightDecay: '0.0001',
-            dropout1: '0.10',
-            dropout2: '0.20',
-            dropout3: '0.25',
-            l2: '0.0001',
-            monitorMetric: 'val_loss',
-            earlyPatience: 5,
-            reducePatience: 2,
-            reduceFactor: '0.35',
-            saveBestOnly: 'True',
-            restoreBestWeights: 'True',
-            useEfficientLoader: 'True',
-            maxBatchSize: 96,
-            maxImagesPerClass: 0,
-            efficientMinTotal: 3000,
-            efficientMinClass: 200,
-            autoBatchThreshold: 5000,
-            useMetricLearning: 'False',
-          },
-        },
-        normal: {
-          hint: 'Balanced mode: stable balance between speed and accuracy.',
-          values: {
-            learningRate: '0.0008',
-            weightDecay: '0.001',
-            dropout1: '0.20',
-            dropout2: '0.30',
-            dropout3: '0.35',
-            l2: '0.0005',
-            monitorMetric: 'val_loss',
-            earlyPatience: 8,
-            reducePatience: 4,
-            reduceFactor: '0.5',
-            saveBestOnly: 'True',
-            restoreBestWeights: 'True',
-            useEfficientLoader: 'True',
-            maxBatchSize: 80,
-            maxImagesPerClass: 0,
-            efficientMinTotal: 6000,
-            efficientMinClass: 350,
-            autoBatchThreshold: 8000,
-            useMetricLearning: 'False',
-          },
-        },
-        accurate: {
-          hint: 'Accurate mode: slower, with stronger focus on quality.',
-          values: {
-            learningRate: '0.00035',
-            weightDecay: '0.0003',
-            dropout1: '0.15',
-            dropout2: '0.25',
-            dropout3: '0.30',
-            l2: '0.0005',
-            monitorMetric: 'val_loss',
-            earlyPatience: 12,
-            reducePatience: 6,
-            reduceFactor: '0.4',
-            saveBestOnly: 'True',
-            restoreBestWeights: 'True',
-            useEfficientLoader: 'True',
-            maxBatchSize: 64,
-            maxImagesPerClass: 0,
-            efficientMinTotal: 10000,
-            efficientMinClass: 600,
-            autoBatchThreshold: 12000,
-            useMetricLearning: 'False',
-          },
-        },
-        user: {
-          hint: 'Custom mode: your manual settings are used without auto-overwrite.',
-          values: null,
-        },
-      };
-      const preset = presets[mode] || presets.normal;
-      const hint = document.getElementById('trainingModeHint');
-      if (hint) hint.textContent = preset.hint;
-      if (!preset.values) return;
-      const setValue = (id, value) => {
-        const el = document.getElementById(id);
-        if (el && value !== undefined && value !== null) el.value = value;
-      };
-      const v = preset.values;
-      setValue('learningRate', v.learningRate);
-      setValue('weightDecay', v.weightDecay);
-      setValue('dropout1', v.dropout1);
-      setValue('dropout2', v.dropout2);
-      setValue('dropout3', v.dropout3);
-      setValue('l2', v.l2);
-      setValue('monitorMetric', v.monitorMetric);
-      setValue('earlyPatience', v.earlyPatience);
-      setValue('reducePatience', v.reducePatience);
-      setValue('reduceFactor', v.reduceFactor);
-      setValue('saveBestOnly', v.saveBestOnly);
-      setValue('restoreBestWeights', v.restoreBestWeights);
-      setValue('useEfficientLoader', v.useEfficientLoader);
-      setValue('maxBatchSize', v.maxBatchSize);
-      setValue('maxImagesPerClass', v.maxImagesPerClass);
-      setValue('efficientMinTotal', v.efficientMinTotal);
-      setValue('efficientMinClass', v.efficientMinClass);
-      setValue('autoBatchThreshold', v.autoBatchThreshold);
-      setValue('useMetricLearning', v.useMetricLearning);
+      setTrainingMode(mode, false);
     }
 
     function setTrainingMode(mode, applyPreset = false) {
@@ -747,7 +592,6 @@
         quick: 'Quick mode: faster accuracy gains with lighter regularization.',
         normal: 'Balanced mode: stable balance between speed and accuracy.',
         accurate: 'Accurate mode: slower, with stronger focus on quality.',
-        user: 'Custom mode: your manual settings are used without auto-overwrite.',
       };
       const hint = document.getElementById('trainingModeHint');
       if (hint) hint.textContent = hints[mode] || hints.normal;
@@ -777,17 +621,13 @@
     function setTrainingMetrics(state) {
       const etaValue = document.getElementById('etaValue');
       const epochValue = document.getElementById('epochValue');
-      const lossValue = document.getElementById('lossValue');
       const accValue = document.getElementById('accValue');
-      const valLossValue = document.getElementById('valLossValue');
       const valAccValue = document.getElementById('valAccValue');
       const metrics = state && state.metrics ? state.metrics : {};
       if (etaValue) etaValue.textContent = state && state.eta ? state.eta : '--:--';
       if (epochValue) epochValue.textContent = state && state.epoch_info ? state.epoch_info : '-';
-      if (lossValue) lossValue.textContent = metrics.loss !== undefined && metrics.loss !== null ? Number(metrics.loss).toFixed(4) : '-';
-      if (accValue) accValue.textContent = metrics.accuracy !== undefined && metrics.accuracy !== null ? Number(metrics.accuracy).toFixed(4) : '-';
-      if (valLossValue) valLossValue.textContent = metrics.val_loss !== undefined && metrics.val_loss !== null ? Number(metrics.val_loss).toFixed(4) : '-';
-      if (valAccValue) valAccValue.textContent = metrics.val_accuracy !== undefined && metrics.val_accuracy !== null ? Number(metrics.val_accuracy).toFixed(4) : '-';
+      if (accValue) accValue.textContent = metrics.accuracy !== undefined && metrics.accuracy !== null ? (Number(metrics.accuracy) * 100).toFixed(2) + '%' : '-';
+      if (valAccValue) valAccValue.textContent = metrics.val_accuracy !== undefined && metrics.val_accuracy !== null ? (Number(metrics.val_accuracy) * 100).toFixed(2) + '%' : '-';
     }
 
     function fmtMetric(value, digits = 4) {
@@ -796,31 +636,19 @@
 
     function setModelQuality(state) {
       const quality = state && state.model_quality ? state.model_quality : {};
-      const overall = document.getElementById('qualityOverallAcc');
-      const valAcc = document.getElementById('qualityValAcc');
-      const externalAcc = document.getElementById('qualityExternalAcc');
-      const silhouette = document.getElementById('qualitySilhouette');
-      const ratio = document.getElementById('qualityDistanceRatio');
-      const embedding = document.getElementById('qualityEmbedding');
+      const modelQuality = document.getElementById('qualityModel');
+      const testAcc = document.getElementById('qualityTestAcc');
       const label = document.getElementById('qualityLabel');
       const hint = document.getElementById('qualityHint');
-      if (overall) overall.textContent = fmtMetric(quality.overall_accuracy);
-      if (valAcc) valAcc.textContent = fmtMetric(quality.val_class_accuracy);
-      if (externalAcc) externalAcc.textContent = quality.external_test_accuracy !== undefined && quality.external_test_accuracy !== null
-        ? (Number(quality.external_test_accuracy) * 100).toFixed(2) + '%'
+      if (modelQuality) modelQuality.textContent = quality.model_quality !== undefined && quality.model_quality !== null
+        ? (Number(quality.model_quality) * 100).toFixed(1) + '%'
         : '-';
-      if (silhouette) silhouette.textContent = fmtMetric(quality.silhouette);
-      if (ratio) ratio.textContent = fmtMetric(quality.distance_ratio, 2);
-      if (embedding) embedding.textContent = quality.embedding_quality !== undefined && quality.embedding_quality !== null
-        ? (Number(quality.embedding_quality) * 100).toFixed(1) + '%'
+      if (testAcc) testAcc.textContent = quality.test_accuracy !== undefined && quality.test_accuracy !== null
+        ? (Number(quality.test_accuracy) * 100).toFixed(2) + '%'
         : '-';
       if (label) label.textContent = quality.quality_label || '-';
       if (hint) {
-        const report = quality.report_dir ? ` Last report: ${quality.report_dir}.` : '';
-        const external = quality.external_test_accuracy !== undefined && quality.external_test_accuracy !== null
-          ? ` Independent folder ${quality.external_test_expected_label || ''}: ${quality.external_test_total || 0} images.`
-          : '';
-        hint.textContent = 'Saved/Val accuracy uses the internal validation split. External Test Acc is the real correctness on the selected labelled folder.' + external + report;
+        hint.textContent = 'Model Quality combines balanced independent-test accuracy with embedding separation.';
       }
     }
 
@@ -1114,35 +942,7 @@
         } else {
           renderTrainingCharts({});
         }
-        loadMetricReports();
       }).catch(() => {});
-    }
-
-    async function loadMetricReports() {
-      const gallery = document.getElementById('metricGallery');
-      if (!gallery) return;
-      gallery.textContent = 'Loading reports...';
-      try {
-        const res = await apiGet('/api/metric/reports');
-        if (!res.ok) {
-          gallery.textContent = res.message || 'No Metric Learning reports.';
-          return;
-        }
-        const files = res.files || [];
-        if (!files.length) {
-          gallery.textContent = 'No Metric Learning reports.';
-          return;
-        }
-        gallery.innerHTML = files.map(file => `
-          <div class="metric-card">
-            <div class="small">${escapeHtml(file.name)}</div>
-            <div style="height:8px"></div>
-            <img src="${file.url}" alt="${escapeHtml(file.name)}" />
-          </div>
-        `).join('');
-      } catch (err) {
-        gallery.textContent = 'Reports error: ' + err.message;
-      }
     }
 
     async function chooseDataset() {
@@ -1178,6 +978,10 @@
           use_loader_path: false
         };
         const res = await apiPost('/api/save', payload);
+        if (!res || !res.ok) {
+          setStatus((res && res.message) || 'Invalid training settings');
+          return;
+        }
         if (res && res.state) {
           serverSettingsApplied = false;
           document.getElementById('dataset').value = res.state.dataset_path || '';
@@ -1198,34 +1002,11 @@
         Epochs: Number(document.getElementById('epochs').value),
         BatchSize: Number(document.getElementById('batchSize').value),
         ImgDim: Number(document.getElementById('imgDim').value),
+        SplitMode: document.getElementById('splitMode').value,
         ValidSplit: document.getElementById('validSplit').value,
+        TestSplit: document.getElementById('testSplit').value,
         Colour: document.getElementById('colour').value,
-        ChooseModeMl: document.getElementById('mode').value,
-        Device: document.getElementById('device').value,
-        LearningRate: document.getElementById('learningRate').value,
-        WeightDecay: document.getElementById('weightDecay').value,
-        DropoutRate1: document.getElementById('dropout1').value,
-        DropoutRate2: document.getElementById('dropout2').value,
-        DropoutRate3: document.getElementById('dropout3').value,
-        L2Regularization: document.getElementById('l2').value,
-        MonitorMetric: document.getElementById('monitorMetric').value,
-        EarlyStoppingPatience: Number(document.getElementById('earlyPatience').value),
-        ReduceLRPatience: Number(document.getElementById('reducePatience').value),
-        ReduceLRFactor: document.getElementById('reduceFactor').value,
-        SaveBestOnly: document.getElementById('saveBestOnly').value,
-        RestoreBestWeights: document.getElementById('restoreBestWeights').value,
-        UseEfficientLoader: document.getElementById('useEfficientLoader').value,
-        MaxBatchSize: Number(document.getElementById('maxBatchSize').value),
-        MaxImagesPerClass: Number(document.getElementById('maxImagesPerClass').value),
-        EfficientLoaderMinTotal: Number(document.getElementById('efficientMinTotal').value),
-        EfficientLoaderMinClass: Number(document.getElementById('efficientMinClass').value),
-        AutoBatchSizeThreshold: Number(document.getElementById('autoBatchThreshold').value),
-        UseMetricLearning: document.getElementById('useMetricLearning').value,
-        MetricLearningType: document.getElementById('metricType').value,
-        EmbeddingDim: Number(document.getElementById('embeddingDim').value),
-        TripletMargin: document.getElementById('tripletMargin').value,
-        CenterLossAlpha: document.getElementById('centerAlpha').value,
-        CenterLossFactor: document.getElementById('centerFactor').value
+        ChooseModeMl: document.getElementById('mode').value
       };
     }
 
@@ -1624,7 +1405,6 @@
       setInterval(refreshState, 3000);
       setInterval(refreshLoaderInfo, 10000);
       showPanel('training');
-      loadMetricReports();
       loadTree();
     });
 
@@ -1668,34 +1448,11 @@
       setValue('epochs', payload.Epochs);
       setValue('batchSize', payload.BatchSize);
       setValue('imgDim', payload.ImgDim);
+      setValue('splitMode', payload.SplitMode);
       setValue('validSplit', payload.ValidSplit);
+      setValue('testSplit', payload.TestSplit);
       setValue('colour', payload.Colour);
       setValue('mode', payload.ChooseModeMl);
-      setValue('device', payload.Device);
-      setValue('learningRate', payload.LearningRate);
-      setValue('weightDecay', payload.WeightDecay);
-      setValue('dropout1', payload.DropoutRate1);
-      setValue('dropout2', payload.DropoutRate2);
-      setValue('dropout3', payload.DropoutRate3);
-      setValue('l2', payload.L2Regularization);
-      setValue('monitorMetric', payload.MonitorMetric);
-      setValue('earlyPatience', payload.EarlyStoppingPatience);
-      setValue('reducePatience', payload.ReduceLRPatience);
-      setValue('reduceFactor', payload.ReduceLRFactor);
-      setValue('saveBestOnly', payload.SaveBestOnly);
-      setValue('restoreBestWeights', payload.RestoreBestWeights);
-      setValue('useEfficientLoader', payload.UseEfficientLoader);
-      setValue('maxBatchSize', payload.MaxBatchSize);
-      setValue('maxImagesPerClass', payload.MaxImagesPerClass);
-      setValue('efficientMinTotal', payload.EfficientLoaderMinTotal);
-      setValue('efficientMinClass', payload.EfficientLoaderMinClass);
-      setValue('autoBatchThreshold', payload.AutoBatchSizeThreshold);
-      setValue('useMetricLearning', payload.UseMetricLearning);
-      setValue('metricType', payload.MetricLearningType);
-      setValue('embeddingDim', payload.EmbeddingDim);
-      setValue('tripletMargin', payload.TripletMargin);
-      setValue('centerAlpha', payload.CenterLossAlpha);
-      setValue('centerFactor', payload.CenterLossFactor);
       return true;
     }
   </script>

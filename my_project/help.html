@@ -1,378 +1,166 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>ML Trainer Help</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ML MicrOptik Help</title>
   <style>
-    :root {
-      --bg:#0f141b;
-      --panel:#151c25;
-      --panel2:#0b1017;
-      --text:#eaf1f8;
-      --muted:#9fb0c3;
-      --line:rgba(255,255,255,.12);
-      --accent:#7cc7ff;
-      --good:#8bd17c;
-      --warn:#f7d06b;
-    }
-    * { box-sizing:border-box; }
-    body {
-      margin:0;
-      background:linear-gradient(135deg, #0d131b 0%, #151b24 46%, #0b1118 100%);
-      color:var(--text);
-      font-family:Segoe UI, Tahoma, sans-serif;
-      line-height:1.45;
-    }
-    .wrap { max-width:1160px; margin:0 auto; padding:22px; }
-    .top {
-      display:flex;
-      align-items:flex-start;
-      justify-content:space-between;
-      gap:16px;
-      border-bottom:1px solid var(--line);
-      padding-bottom:16px;
-      margin-bottom:18px;
-    }
-    h1 { margin:0 0 6px; font-size:30px; }
-    h2 { margin:22px 0 10px; font-size:22px; color:#fff; }
-    h3 { margin:0 0 8px; font-size:16px; color:#fff; }
-    p { margin:0 0 10px; color:var(--muted); }
-    .langs { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
-    button {
-      border:1px solid var(--line);
-      background:#111925;
-      color:var(--text);
-      border-radius:999px;
-      padding:8px 12px;
-      cursor:pointer;
-      font-weight:700;
-    }
-    button.active { border-color:var(--accent); color:#061018; background:var(--accent); }
-    .lang { display:none; }
-    .lang.active { display:block; }
-    .grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; }
-    .card {
-      background:linear-gradient(180deg, var(--panel), var(--panel2));
-      border:1px solid var(--line);
-      border-radius:16px;
-      padding:14px 16px;
-      box-shadow:0 12px 30px rgba(0,0,0,.24);
-    }
-    .setting {
-      border-left:3px solid var(--accent);
-      padding:10px 12px;
-      margin:10px 0;
-      background:rgba(124,199,255,.06);
-      border-radius:10px;
-    }
-    .setting b { color:#fff; }
-    .setting .rec { color:var(--good); font-weight:700; }
-    .setting.danger {
-      border:2px solid #ff4d4f;
-      background:rgba(255,77,79,.14);
-      color:#ff9b9d;
-      font-weight:700;
-    }
-    .setting.danger b, .setting.danger .rec { color:#ff6b6d; }
-    .developer {
-      margin-top:24px;
-      padding-top:14px;
-      border-top:1px solid var(--line);
-      color:#7f8ea1;
-      font-size:12px;
-    }
-    .developer button {
-      font-size:12px;
-      padding:6px 10px;
-      opacity:.72;
-    }
-    .developer button:hover { opacity:1; }
-    .developer-details {
-      display:none;
-      margin-top:8px;
-      color:#8fa0b4;
-      line-height:1.5;
-    }
-    .developer-details.active { display:block; }
-    .wide { grid-column:1 / -1; }
-    .tag { color:#061018; background:var(--accent); border-radius:999px; padding:2px 8px; font-size:12px; font-weight:800; }
-    .ok { color:var(--good); font-weight:700; }
-    .warn { color:var(--warn); font-weight:700; }
-    code { color:#d9f1ff; background:#05080d; border:1px solid var(--line); padding:1px 5px; border-radius:6px; }
-    ul { margin:8px 0 0; padding-left:18px; color:var(--muted); }
-    li { margin:4px 0; }
-    @media (max-width:800px) {
-      .top { display:block; }
-      .langs { justify-content:flex-start; margin-top:12px; }
-      .grid { grid-template-columns:1fr; }
-    }
+    :root{color-scheme:dark;font-family:Segoe UI,Arial,sans-serif}
+    body{margin:0;background:#0b0f14;color:#e6edf3}
+    header{position:sticky;top:0;z-index:2;display:flex;align-items:center;
+      justify-content:space-between;padding:14px 22px;background:#101720;
+      border-bottom:1px solid #30363d}
+    h1{font-size:22px;margin:0} h2{font-size:20px;color:#7dd3fc}
+    h3{font-size:16px;color:#fff}
+    main{max-width:1050px;margin:auto;padding:20px}
+    section{display:none}.active{display:block}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}
+    .card{background:#161b22;border:1px solid #30363d;border-radius:14px;padding:16px}
+    .wide{grid-column:1/-1}
+    button,a.button{border:1px solid #3b82f6;background:#1d4ed8;color:#fff;border-radius:8px;
+      padding:6px 12px;font-weight:700;cursor:pointer;text-decoration:none;font-size:14px}
+    button.secondary,a.secondary{background:#21262d;border-color:#30363d}
+    code{background:#070a0e;border-radius:5px;padding:2px 5px;color:#a5f3fc}
+    li{margin:7px 0;line-height:1.45} p{line-height:1.5}
+    .quality{font-size:19px;font-weight:750;color:#86efac}
+    footer{margin-top:20px;font-size:12px;color:#8b949e;text-align:center}
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="top">
-      <div>
-        <h1 id="title">ML Trainer Help</h1>
-        <p id="subtitle">Detailed guide for training, analysis, model files, quality metrics, and correct settings.</p>
-      </div>
-      <div class="langs">
-        <button data-lang="en" class="active">English</button>
-        <button data-lang="uk">Українська</button>
-        <button data-lang="hi">हिन्दी</button>
-        <button data-lang="th">ไทย</button>
-        <button data-lang="nl">Nederlands</button>
-      </div>
+  <header>
+    <h1>ML MicrOptik — Help</h1>
+    <div>
+      <button class="secondary" onclick="language('uk')">UA</button>
+      <button onclick="language('en')">English</button>
     </div>
-
-    <section class="lang active" data-lang-panel="en">
+  </header>
+  <main>
+    <section id="en" class="active">
       <div class="grid">
         <div class="card wide">
-          <h2>Recommended Workflow</h2>
+          <h2>Quick start</h2>
+          <ol>
+            <li>Select the model folder containing <code>SAMPLES</code>.</li>
+            <li>Press <b>Save</b>.</li>
+            <li>Open <b>Training</b>, select the mode and architecture.</li>
+            <li>Keep ValidSplit and TestSplit at <code>0.1</code> initially.</li>
+            <li>Press <b>Start Trainer</b>.</li>
+            <li>After completion, check <b>Model Quality</b>, Charts and Analysis Reports.</li>
+          </ol>
+        </div>
+        <div class="card">
+          <h2>Training Mode</h2>
           <ul>
-            <li>Select the project/model folder. It should contain <code>SAMPLES</code> with class folders.</li>
-            <li>Click <code>Save</code> before training. This stores the path and settings.</li>
-            <li>Choose model complexity: <code>Quick</code> for speed, <code>Balanced</code> for normal work, <code>Complex</code> for slower and deeper training.</li>
-            <li>Start training. If <code>model.keras</code> has the same structure, it continues training. If the structure is different, it creates a new model and overwrites <code>model.keras/model.h5</code>.</li>
-            <li>Open <code>Charts</code> after training to refresh generated analysis images.</li>
-            <li>Use <code>Restart Server</code> when GPU memory must be fully released.</li>
+            <li><b>quick</b> — fastest experiment.</li>
+            <li><b>normal</b> — recommended automatic balance.</li>
+            <li><b>accurate</b> — slower, with more patience.</li>
+          </ul>
+          <p>Learning rate, dropout, L2, weight decay, class weights, seed,
+            callbacks, export and memory protection are automatic.</p>
+        </div>
+        <div class="card">
+          <h2>Visible settings</h2>
+          <ul>
+            <li><b>Epochs</b> — maximum training passes.</li>
+            <li><b>BatchSize</b> — images in one optimizer step.</li>
+            <li><b>ImgDim</b> — input image size.</li>
+            <li><b>Colour</b> — RGB or grayscale.</li>
+            <li><b>ChooseModeMl</b> — Fast, Balanced or Complex architecture.</li>
           </ul>
         </div>
         <div class="card">
-          <h3>Model Files</h3>
-          <p>The output model is always saved as <code>model.keras</code> and <code>model.h5</code>. The best checkpoint is <code>best_model.keras</code>.</p>
-          <p>Before creating a new <code>model.onnx</code>, the old ONNX file is renamed with a date so it is not lost.</p>
+          <h2>Data Split</h2>
+          <p><b>group</b> is recommended and works with ordinary
+            <code>SAMPLES/Class/image.bmp</code>. No renaming or extra folders are required.</p>
+          <p><b>stratified_random</b> is the random class-balanced compatibility mode.</p>
+          <p><b>ValidSplit</b> monitors training. <b>TestSplit</b> is the independent final check.</p>
         </div>
         <div class="card">
-          <h3>Accuracy vs Real Quality</h3>
-          <p><span class="tag">Important</span> <code>Train Class Acc</code> and <code>Val Class Acc</code> show classification correctness only. They do not prove that embeddings are well separated.</p>
-          <p>Use <code>Silhouette</code>, <code>Distance Ratio</code>, and the embedding charts to judge class separation.</p>
+          <h2>Model Quality</h2>
+          <p class="quality">One final understandable score</p>
+          <p>80% comes from balanced independent-test accuracy and 20% from
+            embedding separation on the same independent test.</p>
+          <ul><li>Excellent: ≥85%</li><li>Good: 70–84.9%</li>
+            <li>Needs improvement: 55–69.9%</li><li>Poor: &lt;55%</li></ul>
         </div>
         <div class="card">
-          <h3>Model Quality Block</h3>
+          <h2>Analysis Reports</h2>
+          <p>Embedding distribution, similarity maps, intra/inter-class distance,
+            confusion matrices, precision/recall/F1, actual versus predicted
+            classes and confidence are generated from the independent test.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="uk">
+      <div class="grid">
+        <div class="card wide">
+          <h2>Швидкий старт</h2>
+          <ol>
+            <li>Виберіть папку моделі, в якій є <code>SAMPLES</code>.</li>
+            <li>Натисніть <b>Save</b>.</li>
+            <li>Відкрийте <b>Training</b>, виберіть режим і архітектуру.</li>
+            <li>Для початку залиште ValidSplit і TestSplit по <code>0.1</code>.</li>
+            <li>Натисніть <b>Start Trainer</b>.</li>
+            <li>Після завершення дивіться <b>Model Quality</b>, Charts і Analysis Reports.</li>
+          </ol>
+        </div>
+        <div class="card">
+          <h2>Training Mode</h2>
           <ul>
-            <li><code>Overall Acc</code>: saved classification accuracy from <code>Settings.txt</code>.</li>
-            <li><code>Val Class Acc</code>: validation accuracy during current training.</li>
-            <li><code>Silhouette</code>: embedding cluster quality. Higher is better.</li>
-            <li><code>Distance Ratio</code>: inter-class distance divided by intra-class distance. Higher is better.</li>
-            <li><code>Quality</code>: simple label based on embedding separation.</li>
+            <li><b>quick</b> — найшвидша перевірка.</li>
+            <li><b>normal</b> — рекомендований автоматичний баланс.</li>
+            <li><b>accurate</b> — повільніше, але з більшим терпінням.</li>
+          </ul>
+          <p>Learning rate, dropout, L2, weight decay, ваги класів, seed,
+            callbacks, export і захист пам’яті налаштовуються автоматично.</p>
+        </div>
+        <div class="card">
+          <h2>Видимі параметри</h2>
+          <ul>
+            <li><b>Epochs</b> — максимальна кількість проходів.</li>
+            <li><b>BatchSize</b> — картинок за один крок.</li>
+            <li><b>ImgDim</b> — розмір картинки на вході.</li>
+            <li><b>Colour</b> — RGB або сірий.</li>
+            <li><b>ChooseModeMl</b> — Fast, Balanced або Complex.</li>
           </ul>
         </div>
         <div class="card">
-          <h3>Training Modes</h3>
-          <p><code>Quick training</code> uses settings for faster growth. <code>Balanced training</code> is safer for most datasets. <code>Accurate training</code> is slower and intended for better final quality. <code>Custom training</code> keeps your manual values.</p>
+          <h2>Data Split</h2>
+          <p><b>group</b> рекомендований і працює зі звичайними
+            <code>SAMPLES/Клас/image.bmp</code>. Перейменування та додаткові папки не потрібні.</p>
+          <p><b>stratified_random</b> — випадковий збалансований режим сумісності.</p>
+          <p><b>ValidSplit</b> контролює навчання. <b>TestSplit</b> — незалежна фінальна перевірка.</p>
         </div>
         <div class="card">
-          <h3>Server Settings File</h3>
-          <h3>Локальний запуск як звичайної програми</h3>
-          <p><code>ML_MicrOptik.exe</code> сам запускає сервер тільки на <code>127.0.0.1</code> і відкриває ML Trainer в окремому вікні Microsoft Edge. У Диспетчері завдань процес має назву <code>ML_MicrOptik.exe</code>. Після закриття вікна запущений ним сервер автоматично зупиняється.</p>
-          <p><code>Instal.py</code> автоматично створює на робочому столі окремий ярлик <code>ML_MicrOptik</code>, який запускає EXE з папки <code>dist</code>. Не перенось сам EXE окремо: поруч потрібні <code>ML_Trainer_Server.exe</code>, папка <code>my_project</code> та решта файлів пакета.</p>
-          <p>Старий <code>ML_Trainer_Launcher.exe</code> залишається для віддаленого підключення й ручного керування сервером.</p>
-          <h3>Нативна Qt-версія без HTML</h3>
-          <p>Окрема програма в папці <code>QT</code> побудована на <code>PyQt6</code> і <code>PyQtDarkTheme</code>. Вона напряму викликає Python backend і не запускає браузер або HTTP-сервер. Для запуску без консолі використовуй <code>QT\run.bat</code>.</p>
-          <p>All training settings are stored on the server in <code>my_project/settings.json</code>. Browser storage is not used as the source of truth for training settings.</p>
-          <p>After changing values, click <code>Save</code>. Any browser opened against the same server should then load the same values.</p>
+          <h2>Model Quality</h2>
+          <p class="quality">Один зрозумілий фінальний показник</p>
+          <p>80% дає balanced accuracy незалежного test, 20% — розділення
+            embedding на цьому ж незалежному test.</p>
+          <ul><li>Excellent: ≥85%</li><li>Good: 70–84.9%</li>
+            <li>Needs improvement: 55–69.9%</li><li>Poor: &lt;55%</li></ul>
         </div>
         <div class="card">
-          <h3>Log File</h3>
-          <p>The server log is <code>my_project/app.log</code>. It is cleared at every server start so old logs do not keep growing.</p>
-        </div>
-        <div class="card wide">
-          <h2>Complete Settings Reference</h2>
-          <p>This section explains every important field: what it does, what it changes, and which starting values are usually safe.</p>
-          <div class="setting"><b>Server dataset path</b><p>Root folder of the model project. The program reads class folders from <code>SAMPLES</code>, saves <code>model.keras</code>, <code>model.h5</code>, <code>best_model.keras</code>, <code>model.onnx</code>, <code>Settings.txt</code>, and analysis reports here.</p><p><span class="rec">Start value:</span> choose the folder that contains <code>SAMPLES</code>. Do not choose a single class folder.</p></div>
-          <div class="setting"><b>TrainingMode</b><p><code>quick</code>, <code>normal</code>, <code>accurate</code>, or <code>user</code>. Presets rewrite selected tuning fields; user keeps every manual value.</p><p><span class="rec">Start value:</span> normal. Select user before manual tuning.</p></div>
-          <div class="setting"><b>Epochs</b><p>How many full passes the model makes through the training data. More epochs give the model more chances to learn, but can overfit if validation stops improving.</p><p><span class="rec">Start value:</span> 5-20 for tests, 50-150 for real training, 200+ only when validation loss still improves.</p></div>
-          <div class="setting"><b>BatchSize</b><p>Number of images processed in one optimizer step. Larger batches are faster per epoch but use more RAM/VRAM and can sometimes generalize worse.</p><p><span class="rec">Start value:</span> 16 or 32. Use 8 if GPU memory is low. Use 64 only if memory is stable.</p></div>
-          <div class="setting"><b>ImgDim</b><p>Image size fed into the model. Larger values preserve detail but train slower and require more memory. Changing it changes model input structure.</p><p><span class="rec">Start value:</span> 96 or 128 for most image classification. Use 64 for fast tests. Use 160+ only if small visual details matter.</p></div>
-          <div class="setting"><b>ValidSplit</b><p>Part of the dataset reserved for validation. It checks how the model performs on images not used for weight updates.</p><p><span class="rec">Start value:</span> 0.1 for small datasets, 0.2 for larger datasets. Too small gives unreliable validation; too large leaves less data for training.</p></div>
-          <div class="setting"><b>Colour</b><p><code>RGB</code> keeps color information. <code>GRAY</code> removes color and uses one channel. Changing it changes model input structure.</p><p><span class="rec">Start value:</span> RGB unless color is useless or lighting varies too much.</p></div>
-          <div class="setting"><b>ChooseModeMl</b><p>Selects architecture complexity. <code>Quick</code> trains fastest, <code>Balanced</code> is the normal default, <code>Complex</code> has more capacity but is slower and can overfit small datasets.</p><p><span class="rec">Start value:</span> Balanced. Use Quick for fast checks. Use Complex only after data and labels are clean.</p></div>
-          <div class="setting"><b>Device</b><p>Internal device/export identifier used by the project. It should usually stay unchanged unless the deployment target requires another value.</p><p><span class="rec">Start value:</span> leave current value.</p></div>
-          <div class="setting"><b>LearningRate</b><p>Step size for changing weights. Too high can destroy learning or make validation unstable. Too low can make accuracy grow very slowly.</p><p><span class="rec">Start value:</span> 0.0005. Try 0.001 for faster learning, 0.0001 for fine-tuning or unstable validation.</p></div>
-          <div class="setting"><b>WeightDecay</b><p>Penalizes large weights and helps reduce overfitting. Too much can stop the model from fitting the data.</p><p><span class="rec">Start value:</span> 0.0001-0.001 for clean datasets, up to 0.01 if overfitting is strong.</p></div>
-          <div class="setting"><b>DropoutRate1 / DropoutRate2 / DropoutRate3</b><p>Randomly disables part of the network during training. This reduces memorization but slows learning. High dropout can make accuracy grow too slowly.</p><p><span class="rec">Start value:</span> 0.2-0.4 for convolution blocks, 0.4-0.6 for dense layers. Lower it if the model does not learn.</p></div>
-          <div class="setting"><b>L2Regularization</b><p>Another anti-overfitting penalty. It makes weights smaller and smoother. Too high causes underfitting.</p><p><span class="rec">Start value:</span> 0.0001-0.001. Increase only when train accuracy is high but validation is poor.</p></div>
-          <div class="setting"><b>MonitorMetric</b><p>Metric watched by EarlyStopping and ReduceLROnPlateau. <code>val_loss</code> catches quality changes better than accuracy when accuracy is already high.</p><p><span class="rec">Start value:</span> <code>val_loss</code>. Use <code>val_accuracy</code> only when loss is noisy but class accuracy is the only target.</p></div>
-          <div class="setting danger"><b>EarlyStoppingPatience — CAN END TRAINING EARLY</b><p>Number of epochs without improvement in <code>MonitorMetric</code> before training stops, even when the configured <code>Epochs</code> value has not been reached. Values 0-2 can stop on normal validation noise.</p><p><span class="rec">Safe start:</span> 8-15. Use 20+ for slow metric learning. Keep <code>ReduceLRPatience</code> lower so reduced LearningRate gets time to work.</p></div>
-          <div class="setting"><b>ReduceLRPatience / ReduceLRFactor</b><p>If the monitored metric stops improving, learning rate is multiplied by the factor. This helps continue learning after a plateau.</p><p><span class="rec">Start value:</span> patience 3-5, factor 0.5. Use factor 0.2 for aggressive reduction.</p></div>
-          <div class="setting"><b>SaveBestOnly</b><p>Saves only the best checkpoint according to the monitored metric. Prevents replacing the best model with a worse later epoch.</p><p><span class="rec">Start value:</span> True.</p></div>
-          <div class="setting"><b>RestoreBestWeights</b><p>After training stops, restores the best epoch weights instead of leaving the last epoch weights.</p><p><span class="rec">Start value:</span> True.</p></div>
-          <div class="setting"><b>UseEfficientLoader</b><p>Uses a loader path intended for large datasets. It reduces memory pressure when there are many images.</p><p><span class="rec">Start value:</span> False for small tests, True for large datasets.</p></div>
-          <div class="setting"><b>MaxBatchSize</b><p>Upper limit for automatic batch size growth. Higher can be faster but can crash VRAM.</p><p><span class="rec">Start value:</span> 64. Lower to 32 if memory is unstable.</p></div>
-          <div class="setting"><b>MaxImagesPerClass</b><p>Limits how many images are loaded from each class. Useful for tests or when one class has far more images than others.</p><p><span class="rec">Start value:</span> 0 for no limit. Use 100-500 for quick experiments.</p></div>
-          <div class="setting"><b>EfficientLoaderMinTotal / EfficientLoaderMinClass / AutoBatchSizeThreshold</b><p>Thresholds that decide when efficient loading and automatic batch logic should activate.</p><p><span class="rec">Start value:</span> keep defaults unless loading is slow or memory use is too high.</p></div>
-          <div class="setting"><b>UseMetricLearning</b><p>Enables embedding-oriented training. It is useful when distances between samples matter, but it is harder to tune than normal classification.</p><p><span class="rec">Start value:</span> False. Enable only if you intentionally need embedding behavior.</p></div>
-          <div class="setting"><b>MetricLearningType</b><p><code>triplet</code>, <code>center</code>, or <code>combined</code>. It changes how embeddings are optimized.</p><p><span class="rec">Start value:</span> triplet if metric learning is enabled.</p></div>
-          <div class="setting"><b>EmbeddingDim</b><p>Size of the feature vector used for embedding analysis. Larger dimensions can store more information but are harder to separate cleanly.</p><p><span class="rec">Start value:</span> 64 or 128. Use 256 only for complex datasets.</p></div>
-          <div class="setting"><b>TripletMargin</b><p>Required distance gap between positive and negative examples in triplet-style learning. Too small gives weak separation; too large can make training unstable.</p><p><span class="rec">Start value:</span> 0.5. Try 0.2-1.0 depending on separation.</p></div>
-          <div class="setting"><b>CenterLossAlpha / CenterLossFactor</b><p>Control center-loss behavior. They pull samples of the same class toward a class center. Too strong can collapse features.</p><p><span class="rec">Start value:</span> CenterLossAlpha 0.5, CenterLossFactor 0.003.</p></div>
-        </div>
-        <div class="card">
-          <h3>Priority 1. Base Settings</h3>
-          <p>These settings define model compatibility. Changing <code>ImgDim</code>, <code>Colour</code>, class count, or model architecture can require a new model structure.</p>
-          <ul>
-            <li><code>Epochs</code>: training passes. Start with 5-20, increase if validation still improves.</li>
-            <li><code>BatchSize</code>: images per step. Use 8-32 normally; larger needs more VRAM.</li>
-            <li><code>ValidSplit</code>: validation fraction. Use 0.1-0.2.</li>
-          </ul>
-        </div>
-        <div class="card">
-          <h3>Regularization</h3>
-          <p><code>Dropout</code>, <code>L2</code>, and <code>WeightDecay</code> reduce memorization. Too much regularization can slow learning or lower accuracy.</p>
-          <p>Good defaults: learning rate <code>0.0001-0.001</code>, L2 <code>0.0001-0.01</code>, dropout <code>0.2-0.7</code> depending on layer depth.</p>
-        </div>
-        <div class="card">
-          <h3>Callbacks</h3>
-          <p><code>MonitorMetric</code> controls early stopping and learning-rate reduction. <code>val_loss</code> is usually more stable than <code>val_accuracy</code>.</p>
-          <p><code>SaveBestOnly=True</code> and <code>RestoreBestWeights=True</code> are recommended.</p>
-        </div>
-        <div class="card">
-          <h3>Charts and Reports</h3>
-          <p>The Charts tab loads PNG reports from <code>feature_analysis</code> or <code>metric_learning_analysis</code>. Reports refresh when the Charts tab is opened.</p>
-          <p><code>Generalization Gap</code> is <code>accuracy - val_accuracy</code>. One line is normal. Near zero means train and validation accuracy are close; a growing gap can mean overfitting.</p>
-          <p>If accuracy is high but embedding plots are mixed, the model may classify correctly but still have weak feature separation.</p>
-        </div>
-        <div class="card">
-          <h3>Large Datasets</h3>
-          <p>Use efficient loader options when there are many images. Limit <code>MaxImagesPerClass</code> only for quick testing or balancing very uneven datasets.</p>
-        </div>
-        <div class="card">
-          <h3>Metric Learning</h3>
-          <p>Enable only when you intentionally need embeddings and distance-based behavior. It can help separation but requires careful settings and more validation.</p>
+          <h2>Analysis Reports</h2>
+          <p>Embedding distribution, similarity, відстані всередині та між
+            класами, confusion matrix, precision/recall/F1, реальні проти
+            передбачених класів і confidence будуються на незалежному test.</p>
         </div>
       </div>
     </section>
-
-    <section class="lang" data-lang-panel="uk">
-      <div class="grid">
-        <div class="card wide"><h2>Правильний порядок роботи</h2><ul><li>Виберіть папку моделі/проєкту. У ній має бути <code>SAMPLES</code> з папками класів.</li><li>Натисніть <code>Save</code>, щоб зберегти шлях і налаштування.</li><li>Виберіть складність моделі: <code>Quick</code>, <code>Balanced</code> або <code>Complex</code>.</li><li>Якщо <code>model.keras</code> має ту саму структуру, модель донавчається. Якщо структура інша, створюється нова модель і перезаписує <code>model.keras/model.h5</code>.</li><li>Після навчання відкрийте <code>Charts</code>, щоб оновити графіки.</li><li>Для повного звільнення VRAM використовуйте <code>Restart Server</code>.</li></ul></div>
-        <div class="card"><h3>Файли моделі</h3><p>Основний вихід завжди один: <code>model.keras</code> і <code>model.h5</code>. Найкращий checkpoint: <code>best_model.keras</code>.</p><p>Перед створенням нового <code>model.onnx</code> старий ONNX перейменовується з датою.</p><p>Якщо Keras-модель несумісна з новою структурою, попередні <code>model.keras</code>, <code>model.h5</code>, embedding-моделі, labels і settings спочатку копіюються в <code>model_backups/дата_час</code>. Якщо backup не створився, навчання нової моделі не починається.</p></div>
-        <div class="card"><h3>Accuracy і реальна якість</h3><p><span class="tag">Важливо</span> <code>Train Class Acc</code> і <code>Val Class Acc</code> показують результат на внутрішньому поділі набору. Схожі пакети одного початкового зразка у train і validation можуть штучно завищити цю цифру.</p><p>Для чесної перевірки використовуйте незалежні зображення у папці правильного класу та запускайте <code>Analysis</code>. Поле <code>External Test Acc</code> покаже частку прогнозів, що збіглися з назвою цієї папки.</p></div>
-        <div class="card"><h3>Model Quality</h3><ul><li><code>Saved Val Acc</code>: збережена validation accuracy без усереднення з train.</li><li><code>Val Class Acc</code>: validation accuracy поточного навчання.</li><li><code>External Test Acc</code>: фактична точність на останній проаналізованій папці незалежних зразків.</li><li><code>Silhouette</code>: якість кластеризації embedding.</li><li><code>Distance Ratio</code>: міжкласова відстань / внутрішньокласова відстань.</li><li><code>Embedding Quality</code>: показник 0–100%, розрахований із Silhouette (вага 60%) і Distance Ratio (вага 40%). Це якість розділення embedding, а не accuracy.</li><li><code>Quality</code>: короткий висновок по розділенню класів.</li></ul></div>
-        <div class="card"><h3>Режими навчання</h3><p><code>Quick</code> для швидкого росту, <code>Balanced</code> для більшості задач, <code>Accurate</code> повільніше, але для кращої фінальної якості. <code>Custom</code> не змінює ваші ручні значення.</p></div>
-        <div class="card"><h3>Серверний файл налаштувань</h3><p>Усі налаштування навчання зберігаються на сервері у <code>my_project/settings.json</code>. Браузерне сховище не використовується як джерело налаштувань.</p><p>Після зміни параметрів натисніть <code>Save</code>. Після цього будь-який браузер, відкритий з цього сервера, має показувати ті самі значення.</p></div>
-        <div class="card"><h3>Лог сервера</h3><p>Лог сервера: <code>my_project/app.log</code>. При кожному старті сервера файл очищається і починається заново, щоб не займати зайве місце.</p></div>
-        <div class="card wide">
-          <h2>Повний опис налаштувань</h2>
-          <p>Тут описано кожне важливе поле: для чого воно потрібне, на що впливає, які ризики і які стартові значення краще ставити.</p>
-          <div class="setting"><b>Server dataset path</b><p>Коренева папка проєкту моделі. Звідси програма читає <code>SAMPLES</code>, сюди зберігає <code>model.keras</code>, <code>model.h5</code>, <code>best_model.keras</code>, <code>model.onnx</code>, <code>Settings.txt</code> і звіти аналізу.</p><p><span class="rec">Стартове значення:</span> папка, в якій лежить <code>SAMPLES</code>. Не вибирайте окрему папку класу.</p></div>
-          <div class="setting"><b>TrainingMode</b><p><code>quick</code>, <code>normal</code>, <code>accurate</code> або <code>user</code>. Пресети перезаписують частину параметрів; user залишає всі ручні значення.</p><p><span class="rec">Стартове значення:</span> normal. Перед ручним налаштуванням виберіть user.</p></div>
-          <div class="setting"><b>Epochs</b><p>Кількість повних проходів по train-даних. Більше epoch дає моделі більше часу навчитися, але може привести до перенавчання, якщо validation вже не покращується.</p><p><span class="rec">Стартове значення:</span> 5-20 для тесту, 50-150 для нормального навчання, 200+ тільки якщо <code>val_loss</code> ще покращується.</p></div>
-          <div class="setting"><b>BatchSize</b><p>Скільки зображень обробляється за один крок оптимізації. Більший batch часто швидший, але потребує більше RAM/VRAM.</p><p><span class="rec">Стартове значення:</span> 16 або 32. Якщо не вистачає пам'яті, ставте 8. 64 тільки якщо VRAM стабільна.</p></div>
-          <div class="setting"><b>ImgDim</b><p>Розмір зображення на вході моделі. Більше значення зберігає дрібні деталі, але навчання повільніше і пам'яті треба більше. Зміна цього поля змінює структуру моделі.</p><p><span class="rec">Стартове значення:</span> 96 або 128. 64 для швидких тестів. 160+ тільки якщо важливі дрібні деталі.</p></div>
-          <div class="setting"><b>ValidSplit</b><p>Частина датасету, яка не бере участі в оновленні ваг і використовується для перевірки. Саме вона показує, чи модель працює на зображеннях, які не вчила напряму.</p><p><span class="rec">Стартове значення:</span> 0.1 для малих датасетів, 0.2 для більших.</p></div>
-          <div class="setting"><b>Colour</b><p><code>RGB</code> залишає колір. <code>GRAY</code> робить одноканальне зображення. Зміна цього поля змінює структуру входу моделі.</p><p><span class="rec">Стартове значення:</span> RGB, якщо колір має значення. GRAY тільки якщо колір не потрібен або дуже заважає освітлення.</p></div>
-          <div class="setting"><b>ChooseModeMl</b><p>Вибір архітектури. <code>Quick</code> швидша і простіша, <code>Balanced</code> нормальний стандарт, <code>Complex</code> має більше можливостей, але повільніша і може перенавчатись на малому датасеті.</p><p><span class="rec">Стартове значення:</span> Balanced. Quick для перевірки. Complex тільки коли дані й мітки вже чисті.</p></div>
-          <div class="setting"><b>Device</b><p>Ідентифікатор цільового backend/export. На навчання ваг безпосередньо не впливає, але визначає ціль конвертації моделі.</p><p><span class="rec">Стартове значення:</span> залишайте C2S10, якщо цільова система не вимагає іншого значення.</p></div>
-          <div class="setting"><b>LearningRate</b><p>Розмір кроку зміни ваг. Завеликий learning rate може ламати навчання, замалий робить ріст accuracy дуже повільним.</p><p><span class="rec">Стартове значення:</span> 0.0005. Для швидшого старту 0.001. Для донавчання або нестабільного validation 0.0001.</p></div>
-          <div class="setting"><b>WeightDecay</b><p>Штрафує завеликі ваги і зменшує перенавчання. Якщо значення завелике, модель може погано вчитись.</p><p><span class="rec">Стартове значення:</span> 0.0001-0.001. До 0.01 тільки якщо видно сильне перенавчання.</p></div>
-          <div class="setting"><b>DropoutRate1 / DropoutRate2 / DropoutRate3</b><p>Випадково вимикає частину нейронів під час навчання. Це зменшує запам'ятовування, але уповільнює навчання. Якщо accuracy росте дуже повільно, dropout може бути завеликий.</p><p><span class="rec">Стартове значення:</span> 0.2-0.4 для conv-блоків, 0.4-0.6 для dense-шарів.</p></div>
-          <div class="setting"><b>L2Regularization</b><p>Додатковий штраф для ваг. Робить модель менш схильною до запам'ятовування конкретних картинок.</p><p><span class="rec">Стартове значення:</span> 0.0001-0.001. Піднімати тільки якщо train accuracy висока, а validation погана.</p></div>
-          <div class="setting"><b>MonitorMetric</b><p>Метрика, за якою працюють EarlyStopping і ReduceLROnPlateau. <code>val_loss</code> зазвичай краще показує якість, ніж accuracy, коли accuracy вже близька до 1.</p><p><span class="rec">Стартове значення:</span> <code>val_loss</code>.</p></div>
-          <div class="setting danger"><b>EarlyStoppingPatience — МОЖЕ ДОСТРОКОВО ЗАВЕРШИТИ НАВЧАННЯ</b><p>Кількість епох без покращення <code>MonitorMetric</code>, після якої навчання зупиниться, навіть якщо задане число <code>Epochs</code> ще не виконано. Значення 0-2 може спрацювати через звичайний шум validation.</p><p><span class="rec">Безпечний старт:</span> 8-15. Для повільного metric learning — 20+. <code>ReduceLRPatience</code> має бути меншим, щоб знижений LearningRate встиг попрацювати.</p></div>
-          <div class="setting"><b>ReduceLRPatience / ReduceLRFactor</b><p>Коли метрика не покращується, learning rate множиться на factor. Це допомагає моделі продовжити навчання після плато.</p><p><span class="rec">Стартове значення:</span> patience 3-5, factor 0.5.</p></div>
-          <div class="setting"><b>SaveBestOnly</b><p>Зберігає тільки найкращий checkpoint, щоб остання гірша epoch не перезаписала кращу модель.</p><p><span class="rec">Стартове значення:</span> True.</p></div>
-          <div class="setting"><b>RestoreBestWeights</b><p>Після завершення навчання повертає ваги найкращої epoch, а не залишає останню.</p><p><span class="rec">Стартове значення:</span> True.</p></div>
-          <div class="setting"><b>UseEfficientLoader</b><p>Режим завантаження для великих датасетів. Зменшує навантаження на пам'ять при великій кількості картинок.</p><p><span class="rec">Стартове значення:</span> False для малих тестів, True для великих датасетів.</p></div>
-          <div class="setting"><b>MaxBatchSize</b><p>Максимальний batch для автоматичного збільшення. Більше може бути швидше, але може забити VRAM.</p><p><span class="rec">Стартове значення:</span> 64. Якщо пам'ять нестабільна, 32.</p></div>
-          <div class="setting"><b>MaxImagesPerClass</b><p>Обмежує кількість зображень з кожного класу. Корисно для швидких тестів або коли один клас набагато більший за інші.</p><p><span class="rec">Стартове значення:</span> 0 без обмеження. Для тесту 100-500.</p></div>
-          <div class="setting"><b>EfficientLoaderMinTotal</b><p>Поріг загальної кількості зображень, після якого дозволяється efficient loader.</p><p><span class="rec">Стартове значення:</span> 6000-10000 залежно від пам'яті.</p></div>
-          <div class="setting"><b>EfficientLoaderMinClass</b><p>Поріг розміру найбільшого класу, який також може активувати efficient loader.</p><p><span class="rec">Стартове значення:</span> 350-1000.</p></div>
-          <div class="setting"><b>AutoBatchSizeThreshold</b><p>Поріг розміру датасету для автоматичного збільшення BatchSize, але не вище MaxBatchSize.</p><p><span class="rec">Стартове значення:</span> 8000-15000.</p></div>
-          <div class="setting"><b>UseMetricLearning</b><p>Вмикає навчання, орієнтоване на embedding і відстані між зразками. Це складніше в налаштуванні, ніж звичайна класифікація.</p><p><span class="rec">Стартове значення:</span> False. Вмикати тільки якщо реально потрібні embedding/відстані.</p></div>
-          <div class="setting"><b>MetricLearningType</b><p><code>triplet</code>, <code>center</code> або <code>combined</code>. Визначає спосіб формування embedding; combined поєднує обидва механізми й складніше налаштовується.</p><p><span class="rec">Стартове значення:</span> triplet.</p></div>
-          <div class="setting"><b>EmbeddingDim</b><p>Розмір feature-вектора для embedding. Більше число може зберігати більше інформації, але складніше отримати чисте розділення.</p><p><span class="rec">Стартове значення:</span> 64 або 128. 256 тільки для складних датасетів.</p></div>
-          <div class="setting"><b>TripletMargin</b><p>Мінімальний розрив між позитивними і негативними прикладами у triplet-логіці. Замале значення дає слабке розділення, завелике може зробити навчання нестабільним.</p><p><span class="rec">Стартове значення:</span> 0.5. Діапазон для проб: 0.2-1.0.</p></div>
-          <div class="setting"><b>CenterLossAlpha / CenterLossFactor</b><p>Керують center loss: тягнуть зразки одного класу ближче до центру класу. Якщо занадто сильно, features можуть злипнутись.</p><p><span class="rec">Стартове значення:</span> CenterLossAlpha 0.5, CenterLossFactor 0.003.</p></div>
-        </div>
-        <div class="card"><h3>Priority 1. Base</h3><p>Ці параметри визначають сумісність структури моделі. Зміна <code>ImgDim</code>, <code>Colour</code>, кількості класів або архітектури може створити нову структуру.</p><ul><li><code>Epochs</code>: 5-20 для старту.</li><li><code>BatchSize</code>: 8-32 стандартно.</li><li><code>ValidSplit</code>: 0.1-0.2.</li></ul></div>
-        <div class="card"><h3>Regularization</h3><p><code>Dropout</code>, <code>L2</code>, <code>WeightDecay</code> зменшують перенавчання, але завеликі значення можуть гальмувати навчання.</p></div>
-        <div class="card"><h3>Callbacks</h3><p><code>MonitorMetric=val_loss</code> зазвичай стабільніше. Рекомендовано <code>SaveBestOnly=True</code> і <code>RestoreBestWeights=True</code>.</p></div>
-        <div class="card"><h3>Графіки</h3><p>Вкладка <code>Charts</code> читає PNG з <code>feature_analysis</code> або <code>metric_learning_analysis</code>. <code>Generalization Gap</code> = <code>accuracy - val_accuracy</code>; одна лінія там нормальна. Якщо gap близький до нуля, train і validation схожі. Якщо gap росте, можливе перенавчання.</p><p>Якщо accuracy 1.0, але точки змішані, embedding ще слабкий.</p></div>
-        <div class="card"><h3>Великі датасети</h3><p>Efficient loader корисний для великих наборів. <code>MaxImagesPerClass</code> використовуйте для тестів або балансування.</p></div>
-        <div class="card"><h3>Metric Learning</h3><p>Вмикайте тільки коли потрібні embedding і робота по відстанях. Потребує уважної перевірки графіками.</p></div>
-      </div>
-    </section>
-
-    <section class="lang" data-lang-panel="hi">
-      <div class="grid">
-        <div class="card wide"><h2>सही काम करने का तरीका</h2><ul><li>Project/model folder चुनें. उसमें class folders वाला <code>SAMPLES</code> होना चाहिए.</li><li><code>Save</code> दबाकर path और settings save करें.</li><li>Model चुनें: <code>Quick</code> तेज, <code>Balanced</code> सामान्य, <code>Complex</code> गहरी और धीमी.</li><li>अगर <code>model.keras</code> की structure same है तो training continue होगी. Structure अलग है तो नया model बनेगा और <code>model.keras/model.h5</code> overwrite होंगे.</li><li>Training के बाद <code>Charts</code> खोलें ताकि reports refresh हों.</li><li>GPU memory पूरी तरह खाली करने के लिए <code>Restart Server</code> use करें.</li></ul></div>
-        <div class="card"><h3>Model Files</h3><p>Main output हमेशा <code>model.keras</code> और <code>model.h5</code> है. Best checkpoint <code>best_model.keras</code> है.</p><p>नया <code>model.onnx</code> बनाने से पहले पुराना ONNX date के साथ rename होता है.</p></div>
-        <div class="card"><h3>Accuracy और असली Quality</h3><p><code>Train Class Acc</code> और <code>Val Class Acc</code> सिर्फ classification correctness दिखाते हैं.</p><p>Classes सच में अलग हुई हैं या नहीं, यह <code>Silhouette</code>, <code>Distance Ratio</code> और embedding charts से देखें.</p></div>
-        <div class="card"><h3>Model Quality</h3><ul><li><code>Overall Acc</code>: <code>Settings.txt</code> से saved accuracy.</li><li><code>Val Class Acc</code>: current validation accuracy.</li><li><code>Silhouette</code>: embedding cluster quality.</li><li><code>Distance Ratio</code>: inter-class / intra-class distance.</li><li><code>Quality</code>: simple quality label.</li></ul></div>
-        <div class="card"><h3>Training Modes</h3><p><code>Quick</code> तेज growth के लिए, <code>Balanced</code> सामान्य काम के लिए, <code>Accurate</code> better final quality के लिए, <code>Custom</code> manual settings रखता है.</p></div>
-        <div class="card"><h3>Base Settings</h3><p><code>ImgDim</code>, <code>Colour</code>, class count या architecture बदलने से model structure बदल सकती है.</p><ul><li><code>Epochs</code>: start 5-20.</li><li><code>BatchSize</code>: 8-32 normally.</li><li><code>ValidSplit</code>: 0.1-0.2.</li></ul></div>
-        <div class="card wide"><h2>Settings Details</h2><p><code>LearningRate</code> controls speed of weight updates; start with 0.0005. <code>Dropout</code>, <code>L2</code>, and <code>WeightDecay</code> reduce overfitting; reduce them if learning is too slow. <code>EarlyStoppingPatience</code> and <code>ReduceLRPatience</code> control when training stops or slows down. Keep <code>SaveBestOnly</code> and <code>RestoreBestWeights</code> enabled. For large datasets use <code>UseEfficientLoader</code>; keep <code>MaxImagesPerClass=0</code> unless testing. Metric learning settings such as <code>EmbeddingDim</code>, <code>TripletMargin</code>, <code>CenterAlpha</code>, and <code>CenterFactor</code> should be changed only when you need embedding distance behavior.</p></div>
-        <div class="card"><h3>Regularization</h3><p><code>Dropout</code>, <code>L2</code>, <code>WeightDecay</code> overfitting कम करते हैं, लेकिन ज्यादा values learning slow कर सकती हैं.</p></div>
-        <div class="card"><h3>Callbacks</h3><p><code>val_loss</code> अक्सर सबसे stable monitor है. <code>SaveBestOnly=True</code> और <code>RestoreBestWeights=True</code> recommended हैं.</p></div>
-        <div class="card"><h3>Charts</h3><p>Charts tab <code>feature_analysis</code> या <code>metric_learning_analysis</code> से PNG reports load करता है.</p></div>
-      </div>
-    </section>
-
-    <section class="lang" data-lang-panel="th">
-      <div class="grid">
-        <div class="card wide"><h2>ลำดับการใช้งานที่แนะนำ</h2><ul><li>เลือกโฟลเดอร์ project/model ที่มี <code>SAMPLES</code> และโฟลเดอร์ class.</li><li>กด <code>Save</code> เพื่อบันทึก path และ settings.</li><li>เลือก model: <code>Quick</code> เร็ว, <code>Balanced</code> ใช้งานทั่วไป, <code>Complex</code> ลึกกว่าและช้ากว่า.</li><li>ถ้า <code>model.keras</code> มี structure เดิม จะ train ต่อ. ถ้า structure ต่างกัน จะสร้างใหม่และ overwrite <code>model.keras/model.h5</code>.</li><li>หลัง train ให้เปิด <code>Charts</code> เพื่อ refresh reports.</li><li>ถ้าต้องการคืน GPU memory ให้ใช้ <code>Restart Server</code>.</li></ul></div>
-        <div class="card"><h3>ไฟล์ Model</h3><p>Output หลักคือ <code>model.keras</code> และ <code>model.h5</code>. Best checkpoint คือ <code>best_model.keras</code>.</p><p>ก่อนสร้าง <code>model.onnx</code> ใหม่ ไฟล์ ONNX เก่าจะถูก rename พร้อมวันที่.</p></div>
-        <div class="card"><h3>Accuracy กับ Quality จริง</h3><p><code>Train Class Acc</code> และ <code>Val Class Acc</code> บอกความถูกต้องของ classification เท่านั้น.</p><p>การแยก class จริงให้ดู <code>Silhouette</code>, <code>Distance Ratio</code> และ embedding charts.</p></div>
-        <div class="card"><h3>Model Quality</h3><ul><li><code>Overall Acc</code>: accuracy จาก <code>Settings.txt</code>.</li><li><code>Val Class Acc</code>: validation accuracy ปัจจุบัน.</li><li><code>Silhouette</code>: คุณภาพ cluster ของ embedding.</li><li><code>Distance Ratio</code>: ระยะระหว่าง class / ระยะภายใน class.</li><li><code>Quality</code>: สรุปคุณภาพแบบสั้น.</li></ul></div>
-        <div class="card"><h3>Training Modes</h3><p><code>Quick</code> สำหรับความเร็ว, <code>Balanced</code> สำหรับงานทั่วไป, <code>Accurate</code> ช้ากว่าแต่เน้นคุณภาพสุดท้าย, <code>Custom</code> ใช้ค่าที่ตั้งเอง.</p></div>
-        <div class="card"><h3>Base Settings</h3><p>การเปลี่ยน <code>ImgDim</code>, <code>Colour</code>, จำนวน class หรือ architecture อาจทำให้ต้องสร้าง model structure ใหม่.</p></div>
-        <div class="card wide"><h2>รายละเอียด Settings</h2><p><code>Epochs</code> คือจำนวนรอบ train; เริ่ม 5-20 สำหรับทดสอบ. <code>BatchSize</code> เริ่ม 16 หรือ 32. <code>LearningRate</code> เริ่ม 0.0005; ถ้าช้าเกินไปลอง 0.001, ถ้าไม่นิ่งลอง 0.0001. <code>Dropout</code>, <code>L2</code>, <code>WeightDecay</code> ลด overfitting แต่ถ้ามากไป model จะเรียนช้า. ใช้ <code>val_loss</code> เป็น <code>MonitorMetric</code>. เปิด <code>SaveBestOnly</code> และ <code>RestoreBestWeights</code>. Metric learning ใช้เมื่อจำเป็นต้องดู embedding และระยะห่างระหว่าง class.</p></div>
-        <div class="card"><h3>Charts</h3><p>Charts โหลด report จาก <code>feature_analysis</code> หรือ <code>metric_learning_analysis</code>. ถ้า accuracy สูงแต่จุดยังปนกัน แสดงว่า embedding ยังไม่ดีพอ.</p></div>
-      </div>
-    </section>
-
-    <section class="lang" data-lang-panel="nl">
-      <div class="grid">
-        <div class="card wide"><h2>Aanbevolen Werkwijze</h2><ul><li>Kies de project/model map. Die moet <code>SAMPLES</code> met class-mappen bevatten.</li><li>Klik op <code>Save</code> om pad en instellingen op te slaan.</li><li>Kies modelcomplexiteit: <code>Quick</code> snel, <code>Balanced</code> normaal, <code>Complex</code> dieper en trager.</li><li>Als <code>model.keras</code> dezelfde structuur heeft, gaat training verder. Bij een andere structuur wordt een nieuw model gemaakt en <code>model.keras/model.h5</code> overschreven.</li><li>Open na training <code>Charts</code> om rapporten te verversen.</li><li>Gebruik <code>Restart Server</code> om GPU-geheugen volledig vrij te geven.</li></ul></div>
-        <div class="card"><h3>Modelbestanden</h3><p>De hoofdoutput is altijd <code>model.keras</code> en <code>model.h5</code>. Het beste checkpoint is <code>best_model.keras</code>.</p><p>Voor een nieuwe <code>model.onnx</code> wordt de oude ONNX met datum hernoemd.</p></div>
-        <div class="card"><h3>Accuracy vs echte kwaliteit</h3><p><code>Train Class Acc</code> en <code>Val Class Acc</code> tonen alleen classificatiecorrectheid.</p><p>Gebruik <code>Silhouette</code>, <code>Distance Ratio</code> en embedding charts om class separation te beoordelen.</p></div>
-        <div class="card"><h3>Model Quality</h3><ul><li><code>Overall Acc</code>: opgeslagen accuracy uit <code>Settings.txt</code>.</li><li><code>Val Class Acc</code>: huidige validation accuracy.</li><li><code>Silhouette</code>: clusterkwaliteit van embeddings.</li><li><code>Distance Ratio</code>: afstand tussen classes / afstand binnen classes.</li><li><code>Quality</code>: korte kwaliteitsinschatting.</li></ul></div>
-        <div class="card"><h3>Training Modes</h3><p><code>Quick</code> voor snelheid, <code>Balanced</code> voor normaal gebruik, <code>Accurate</code> langzamer maar betere eindkwaliteit, <code>Custom</code> bewaart handmatige waarden.</p></div>
-        <div class="card"><h3>Base Settings</h3><p>Wijzigingen in <code>ImgDim</code>, <code>Colour</code>, aantal classes of architecture kunnen een nieuwe modelstructuur vereisen.</p></div>
-        <div class="card wide"><h2>Instellingen In Detail</h2><p><code>Epochs</code> bepaalt hoeveel trainingsrondes worden uitgevoerd; start met 5-20 voor tests. <code>BatchSize</code> start meestal op 16 of 32. <code>LearningRate</code> start op 0.0005; hoger leert sneller maar kan instabiel zijn. <code>Dropout</code>, <code>L2</code> en <code>WeightDecay</code> verminderen overfitting, maar te hoge waarden vertragen leren. Gebruik meestal <code>val_loss</code> als <code>MonitorMetric</code>. Laat <code>SaveBestOnly</code> en <code>RestoreBestWeights</code> aan. Gebruik metric learning alleen wanneer embedding-afstanden belangrijk zijn.</p></div>
-        <div class="card"><h3>Charts</h3><p>Charts laadt PNG-rapporten uit <code>feature_analysis</code> of <code>metric_learning_analysis</code>. Hoge accuracy met gemengde punten betekent zwakke embedding separation.</p></div>
-      </div>
-    </section>
-    <div class="developer">
-      <button onclick="toggleDeveloper()" type="button">Developer</button>
-      <div id="developerDetails" class="developer-details">
-        Developer company: MicrOptik<br>
-        Developer: Cherekh Yurii<br>
-        Email: uzfm@ukr.net<br>
-        Phone: +380931041315<br>
-        Messengers: Viber, Telegram, WhatsApp, Signal
-      </div>
-    </div>
-  </div>
+    <footer>
+      Microptik BV, Rijksweg 14a, 4511PJ Breskens, Netherlands ·
+      +31653355677 · sales@microptik.eu<br>
+      Software developer: Cherekh Yurii · +380931041315 ·
+      Viber, Telegram, WhatsApp, Signal
+    </footer>
+  </main>
   <script>
-    const titles = {
-      en: ['ML Trainer Help', 'Detailed guide for training, analysis, model files, quality metrics, and correct settings.'],
-      uk: ['Довідка ML Trainer', 'Детальний опис навчання, аналізу, файлів моделі, метрик якості та правильних налаштувань.'],
-      hi: ['ML Trainer Help', 'Training, analysis, model files और quality metrics की विस्तृत जानकारी.'],
-      th: ['คู่มือ ML Trainer', 'คำอธิบาย training, analysis, model files, quality metrics และ settings.'],
-      nl: ['ML Trainer Help', 'Gedetailleerde gids voor training, analyse, modelbestanden, kwaliteitsmetingen en instellingen.']
-    };
-    function setLang(lang) {
-      document.querySelectorAll('[data-lang-panel]').forEach((panel) => {
-        panel.classList.toggle('active', panel.dataset.langPanel === lang);
-      });
-      document.querySelectorAll('[data-lang]').forEach((button) => {
-        button.classList.toggle('active', button.dataset.lang === lang);
-      });
-      document.documentElement.lang = lang;
-      document.getElementById('title').textContent = titles[lang][0];
-      document.getElementById('subtitle').textContent = titles[lang][1];
-      localStorage.setItem('ml_trainer_help_lang', lang);
+    function language(code) {
+      document.getElementById('en').classList.toggle('active', code === 'en');
+      document.getElementById('uk').classList.toggle('active', code === 'uk');
+      document.documentElement.lang = code;
     }
-    document.querySelectorAll('[data-lang]').forEach((button) => {
-      button.addEventListener('click', () => setLang(button.dataset.lang));
-    });
-    function toggleDeveloper() {
-      document.getElementById('developerDetails').classList.toggle('active');
-    }
-    setLang(localStorage.getItem('ml_trainer_help_lang') || 'en');
   </script>
 </body>
 </html>

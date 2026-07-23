@@ -29,7 +29,6 @@ PACKAGE_FILES = [
     "TenserflowML.py",
     "embedding_analyzer.py",
     "konvertToOnix.py",
-    "metric_learning.py",
     "Predict.py",
     "README.md",
     "launcher_config.json",

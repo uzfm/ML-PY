@@ -18,7 +18,7 @@ QT\run.bat
 python QT\main.py
 ```
 
-Програма читає папку датасету, навчає `model.keras`, показує прогрес, графіки, аналіз класів, звіти `feature_analysis` / `metric_learning_analysis`, керує файлами моделі та зберігає всі налаштування на сервері.
+Програма читає папку датасету, навчає `model.keras`, показує прогрес і графіки, формує незалежний test classification report, керує файлами моделі та зберігає налаштування і manifests кожного запуску.
 
 ## Головне правило
 
@@ -57,7 +57,8 @@ DatasetRoot/
 ├── model.onnx
 ├── Settings.txt
 ├── feature_analysis/
-└── metric_learning_analysis/
+├── classification_report/
+└── training_runs/
 ```
 
 Обов'язково:
@@ -179,11 +180,12 @@ my_project/app.log
 - `Quick training` - налаштування для швидшого росту accuracy.
 - `Balanced training` - стабільний режим для більшості задач.
 - `Accurate training` - повільніше, але з фокусом на фінальну якість.
-- `Custom training` - використовує ручні значення без автоперезапису.
 
 Важливо:
 
 - `TrainingMode` також зберігається в `settings.json`.
+- learning rate, regularization, callbacks, class weights, seed і захист пам'яті
+  вибираються автоматично та не виводяться оператору;
 - Після зміни режиму натисни `Save`, якщо хочеш зберегти його на сервері.
 
 ## Графіки
@@ -193,7 +195,7 @@ my_project/app.log
 - `Loss` - `loss` і `val_loss`;
 - `Accuracy` - `accuracy` і `val_accuracy`;
 - `Generalization Gap` - різницю `accuracy - val_accuracy`;
-- PNG-звіти з `feature_analysis` або `metric_learning_analysis`.
+- матрицю помилок незалежного test із `classification_report`.
 
 `Generalization Gap`:
 
@@ -207,34 +209,23 @@ my_project/app.log
 
 `accuracy` або `val_accuracy = 1.0` не завжди означає, що модель реально добре навчилась.
 
-`val_accuracy` рахується на випадковій частині того самого набору. Якщо з одного
-вихідного зразка створено багато схожих пакетів/фрагментів, вони можуть потрапити
-і в train, і у validation та штучно завищити результат.
+У режимі `SplitMode=group` усі кадри однієї фізичної гранули або партії
+залишаються тільки в одному наборі. Це прибирає головну причину штучно завищеної
+validation. Режим `stratified_random` такого захисту не дає.
 
-Для реальної перевірки поклади незалежні зображення у відповідну папку класу в
-`SAMPLES`, запусти `Analysis` і дивись `External Test Acc`. Ця метрика рахується
-як кількість прогнозів, що збіглися з назвою папки класу, поділена на всі
-перевірені зображення. `Saved Val Acc` тепер зберігає тільки validation accuracy,
-без неправильного усереднення з train accuracy.
+Після навчання дивись насамперед `Model Quality`. Це один фінальний показник:
+80% дає balanced accuracy незалежного test і 20% — розділення класів у
+embedding цього ж незалежного test. Train і validation accuracy показують хід
+навчання, але не замінюють фінальну перевірку.
 
 Для оцінки дивись разом:
 
-- `Accuracy`;
-- `Loss`;
-- `Val Class Acc`;
-- `External Test Acc` на незалежних зразках;
+- `Model Quality`;
+- `Test Accuracy`;
+- `Loss` та `Accuracy` у Charts;
+- незалежний test classification report і confusion matrix;
 - `Generalization Gap`;
-- `Silhouette`;
-- `Distance Ratio`;
-- `Embedding Quality` — пояснюваний показник `0–100%`, складений із `Silhouette`
-  та співвідношення міжкласової і внутрішньокласової відстані;
-- embedding/distribution графіки.
-
-`Embedding Quality` не є accuracy. Він оцінює саме компактність класів і їхнє
-розділення в embedding-просторі. Підсумок завжди потрібно читати разом із
-показаними поруч `Silhouette` та `Distance Ratio`.
-
-Якщо accuracy висока, але embedding-графіки змішані, модель може правильно класифікувати тестові приклади, але погано розділяти простір ознак.
+- manifest, щоб підтвердити відсутність перетину group ID між split.
 
 ## Аналіз і звіти
 
@@ -248,9 +239,9 @@ my_project/app.log
 
 Вкладка `Charts`:
 
-- читає готові PNG з `feature_analysis`;
-- читає готові PNG з `metric_learning_analysis`;
-- показує їх одним стовпчиком.
+- показує графіки history;
+- читає `classification_report/confusion_matrix.png`;
+- показує матрицю помилок незалежного test.
 
 Звіти мають лежати в папці датасету, а не дублюватись у корінь без потреби.
 
@@ -303,13 +294,37 @@ my_project/app.log
 
 ### `ValidSplit`
 
-Частина даних для validation.
+Частина даних для validation. Validation керує callbacks, але не є фінальним незалежним тестом.
 
 Рекомендації:
 
 - малий датасет: `0.1`;
 - більший датасет: `0.1-0.2`;
 - не ставити занадто велике значення, щоб не забрати багато train-даних.
+
+### `TestSplit`
+
+Частина даних для незалежної фінальної перевірки після навчання. Test не використовується для EarlyStopping або вибору checkpoint.
+
+Рекомендація: `0.1-0.2`.
+
+### `SplitMode`
+
+- `group` — рекомендований професійний поділ: усі кадри однієї фізичної гранули, серії або партії залишаються тільки у train, validation або test;
+- `stratified_random` — сумісність зі старими плоскими наборами; використовувати лише коли кожне фото є незалежним фізичним зразком.
+
+Випадковий поділ окремих кадрів може дати майже 100% validation через витік кадрів тієї самої гранули.
+
+### `GroupSource / GroupRegex`
+
+- `parent_folder`: використовує `SAMPLES/Клас/Група/зображення`, якщо групові папки є; для звичайного `SAMPLES/Клас/файл.bmp` автоматично використовує поточне ім'я файла як group ID лише під час навчання;
+- `filename_regex`: ID групи витягується з назви файла через групу `(?P<group>...)` або першу звичайну capture group.
+
+Перейменовувати або переміщувати файли не потрібно. Для вкладених груп Group ID вважається глобальним для всього датасету: однакова назва групи в різних класах завжди потрапляє в той самий split. У кожному класі потрібно щонайменше три групи, щоб отримати train, validation і test без перетину.
+
+### `RandomSeed / ClassWeightMode`
+
+`RandomSeed` фіксує поділ, shuffle, augmentation і початкові ваги. `ClassWeightMode=auto` компенсує дисбаланс класів за train-набором; `none` вимикає компенсацію.
 
 ### `Colour`
 
@@ -419,82 +434,26 @@ my_project/app.log
 
 Рекомендація: `True`.
 
-### `UseEfficientLoader`
-
-Ефективніше завантаження великих датасетів.
-
-Рекомендації:
-
-- маленький тест: `False` або `True` без великої різниці;
-- великий датасет: `True`.
-
 ### `MaxBatchSize`
 
-Верхня межа автоматичного batch.
+Жорстка верхня межа фактичного batch. Програма використовує менше з `BatchSize` та `MaxBatchSize`.
 
 Рекомендація:
 
 - `32-64`;
 - зменшити, якщо нестабільна VRAM.
 
-### `MaxImagesPerClass`
+## Відтворюваність і незалежний звіт
 
-Обмеження кількості зображень на клас.
+Кожне навчання створює `training_runs/дата_час`, де зберігаються:
 
-- `0` = без обмеження.
-- `100-500` = швидкий тест.
-- корисно, якщо один клас сильно більший за інші.
-
-### `EfficientLoaderMinTotal / EfficientLoaderMinClass / AutoBatchSizeThreshold`
-
-Пороги для efficient loader і auto batch.
-
-Рекомендація: не чіпати без конкретної причини.
-
-### `UseMetricLearning`
-
-Вмикає metric learning / embedding-орієнтоване навчання.
-
-Рекомендація:
-
-- `False` для звичайної класифікації;
-- `True` тільки якщо реально потрібні embedding-відстані.
-
-### `MetricLearningType`
-
-Тип metric learning.
-
-Рекомендація:
-
-- `triplet` як стартовий варіант.
-
-### `EmbeddingDim`
-
-Розмір embedding-вектора.
-
-Рекомендації:
-
-- `64` або `128` стандартно;
-- `256` тільки для складних датасетів.
-
-### `TripletMargin`
-
-Відступ для triplet loss.
-
-Рекомендація:
-
-- старт `0.5`;
-- робочий діапазон `0.2-1.0`.
-
-### `CenterLossAlpha / CenterLossFactor`
-
-Параметри center loss.
-
-Рекомендації:
-
-- `CenterLossAlpha = 0.5`;
-- `CenterLossFactor = 0.003`;
-- змінювати тільки якщо розумієш metric learning.
+- повний config і версії середовища;
+- JSON/CSV manifest із SHA-256 кожного файла та його split;
+- history;
+- незалежний classification report у JSON/CSV;
+- confusion matrix у CSV/PNG;
+- список прогнозів test;
+- статус завершення запуску.
 
 ## Рекомендований старт
 
@@ -504,9 +463,14 @@ Epochs = 20
 BatchSize = 16 або 32
 ImgDim = 100
 ValidSplit = 0.1
+TestSplit = 0.1
+SplitMode = group
+GroupSource = parent_folder
+RandomSeed = 42
+ClassWeightMode = auto
 Colour = RGB
 ChooseModeMl = BalancedCNN
-Device = C2S10
+Device = B1S2
 LearningRate = 0.0005
 WeightDecay = 0.0001-0.001
 DropoutRate1 = 0.2-0.4
@@ -519,10 +483,7 @@ ReduceLRPatience = 3-5
 ReduceLRFactor = 0.5
 SaveBestOnly = True
 RestoreBestWeights = True
-UseEfficientLoader = True
 MaxBatchSize = 64
-MaxImagesPerClass = 0
-UseMetricLearning = False
 ```
 
 ## Як зрозуміти проблему
@@ -531,22 +492,15 @@ UseMetricLearning = False
 - `accuracy` росте, `val_accuracy` стоїть: модель запам'ятовує train.
 - `Generalization Gap` росте: train краще validation, треба дивитись на overfitting.
 - обидві accuracy низькі: модель ще не навчилась або дані/мітки погані.
-- accuracy висока, embedding змішаний: класифікація працює, але ознаки розділені слабо.
+- validation майже 100%, але test значно гірший: перевірити правильність group ID і можливий витік пов'язаних кадрів.
 - навчання дуже повільне: перевір `LearningRate`, `Dropout`, `L2`, `BatchSize`, `ImgDim`.
 - не вистачає пам'яті: зменшити `BatchSize`, `ImgDim`, `MaxBatchSize`.
 
 ## Що краще не чіпати без потреби
 
 - `Device`;
-- `UseMetricLearning`;
-- `MetricLearningType`;
-- `EmbeddingDim`;
-- `TripletMargin`;
-- `CenterLossAlpha`;
-- `CenterLossFactor`;
-- `EfficientLoaderMinTotal`;
-- `EfficientLoaderMinClass`;
-- `AutoBatchSizeThreshold`.
+- `GroupRegex`, якщо групи вже організовані окремими папками;
+- `RandomSeed`, якщо потрібно точно повторити попередній запуск.
 
 ## Розробник
 
