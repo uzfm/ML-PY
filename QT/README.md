@@ -21,7 +21,11 @@ QT\BUILD_AND_INSTALL.bat
 
 Скрипт встановить залежності збірки, створить
 `QT\dist\ML_MicrOptik\ML_MicrOptik.exe` і додасть ярлики з іконкою
-`AI.ico` на робочий стіл та в меню «Пуск».
+`AI.ico` на робочий стіл та в меню «Пуск». Серед них буде також ярлик
+«Uninstall ML MicrOptik» для видалення програми.
+
+Щоб видалити програму, достатньо відкрити ярлик «Uninstall ML MicrOptik»
+або запустити файл `QT\dist\ML_MicrOptik\UNINSTALL_ML_MICROPTIK.cmd`.
 
 Для перенесення на комп'ютер без Python потрібно копіювати всю папку
 `QT\dist\ML_MicrOptik`, а не один EXE. На іншому комп'ютері запусти з цієї

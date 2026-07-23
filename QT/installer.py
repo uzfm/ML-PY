@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -15,6 +16,17 @@ DIST_ROOT = QT_DIR / "dist"
 BUILD_ROOT = QT_DIR / "build"
 APP_DIR = DIST_ROOT / APP_NAME
 EXE = APP_DIR / f"{APP_NAME}.exe"
+INSTALLER_APP = QT_DIR / "installer_app.py"
+SETUP_EXE = DIST_ROOT / "ML_MicrOptik_Setup.exe"
+PACKAGED_SETUP_EXE = APP_DIR / "ML_MicrOptik_Setup.exe"
+APP_DATA = Path(os.environ.get("APPDATA", str(Path.home() / "AppData" / "Roaming")))
+LOCAL_APPDATA = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
+DESKTOP_DIR = Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Desktop"
+START_MENU_DIR = APP_DATA / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "ML MicrOptik"
+INSTALL_ROOT = LOCAL_APPDATA / "Programs" / "ML MicrOptik"
+UNINSTALL_SCRIPT = APP_DIR / "UNINSTALL_ML_MICROPTIK.cmd"
+SETUP_SCRIPT = APP_DIR / "ML_MicrOptik_Setup.ps1"
+SETUP_CMD = APP_DIR / "ML_MicrOptik_Setup.cmd"
 
 
 def fail(message: str) -> None:
@@ -65,6 +77,26 @@ def build_exe() -> None:
     ])
     if not EXE.exists():
         fail(f"Build completed but EXE was not created: {EXE}")
+
+
+def build_installer_exe() -> None:
+    run([
+        sys.executable, "-m", "PyInstaller",
+        "--noconfirm", "--clean", "--onefile", "--windowed",
+        "--name", "ML_MicrOptik_Setup",
+        "--icon", str(ICON),
+        "--distpath", str(DIST_ROOT),
+        "--workpath", str(BUILD_ROOT),
+        "--specpath", str(QT_DIR),
+        str(INSTALLER_APP),
+    ])
+    if not SETUP_EXE.exists():
+        fail(f"Installer EXE was not created: {SETUP_EXE}")
+    # The setup executable installs the complete onedir package located beside
+    # it. Keep a copy inside that package so it can find ML_MicrOptik.exe and
+    # can also be copied to the installed application directory.
+    shutil.copy2(SETUP_EXE, PACKAGED_SETUP_EXE)
+    print(f"OK: installer added to application package: {PACKAGED_SETUP_EXE}")
 
 
 def copy_runtime_files() -> None:
@@ -128,7 +160,7 @@ if errorlevel 8 (
   exit /b 1
 )
 
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$shell=New-Object -ComObject WScript.Shell; $desktop=[Environment]::GetFolderPath('Desktop'); $menu=Join-Path ([Environment]::GetFolderPath('Programs')) 'ML MicrOptik'; New-Item -ItemType Directory -Force -Path $menu ^| Out-Null; $exe=Join-Path $env:LOCALAPPDATA 'Programs\ML MicrOptik\ML_MicrOptik.exe'; $work=Split-Path $exe; foreach($lnk in @((Join-Path $desktop 'ML MicrOptik.lnk'),(Join-Path $menu 'ML MicrOptik.lnk'))){$s=$shell.CreateShortcut($lnk);$s.TargetPath=$exe;$s.WorkingDirectory=$work;$s.IconLocation=$exe+',0';$s.Description='ML MicrOptik';$s.Save()}"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$shell=New-Object -ComObject WScript.Shell; $desktop=[Environment]::GetFolderPath('Desktop'); $menu=Join-Path ([Environment]::GetFolderPath('Programs')) 'ML MicrOptik'; New-Item -ItemType Directory -Force -Path $menu -ErrorAction SilentlyContinue | Out-Null; $setup=Join-Path $env:LOCALAPPDATA 'Programs\ML MicrOptik\ML_MicrOptik_Setup.cmd'; $exe=Join-Path $env:LOCALAPPDATA 'Programs\ML MicrOptik\ML_MicrOptik.exe'; $uninstall=Join-Path $env:LOCALAPPDATA 'Programs\ML MicrOptik\UNINSTALL_ML_MICROPTIK.cmd'; $work=Split-Path $exe; foreach($item in @(@{Path=(Join-Path $desktop 'ML MicrOptik Setup.lnk'); Target=$setup; Description='ML MicrOptik Setup'}, @{Path=(Join-Path $desktop 'ML MicrOptik.lnk'); Target=$exe; Description='ML MicrOptik'}, @{Path=(Join-Path $desktop 'Uninstall ML MicrOptik.lnk'); Target=$uninstall; Description='Uninstall ML MicrOptik'}, @{Path=(Join-Path $menu 'ML MicrOptik Setup.lnk'); Target=$setup; Description='ML MicrOptik Setup'}, @{Path=(Join-Path $menu 'ML MicrOptik.lnk'); Target=$exe; Description='ML MicrOptik'}, @{Path=(Join-Path $menu 'Uninstall ML MicrOptik.lnk'); Target=$uninstall; Description='Uninstall ML MicrOptik'})){ $s=$shell.CreateShortcut($item.Path); $s.TargetPath=$item.Target; $s.WorkingDirectory=$work; $s.IconLocation=$exe+',0'; $s.Description=$item.Description; $s.Save() }"
 if errorlevel 1 (
   echo ERROR: Failed to create shortcuts.
   pause
@@ -137,7 +169,8 @@ if errorlevel 1 (
 
 echo.
 echo Installation completed. Python is not required on this computer.
-start "" "%INSTALL_DIR%\ML_MicrOptik.exe"
+echo Use the 'ML MicrOptik Setup' shortcut to install, update or remove the app.
+start "" "%INSTALL_DIR%\ML_MicrOptik_Setup.cmd"
 pause
 exit /b 0
 '''
@@ -146,29 +179,201 @@ exit /b 0
     print(f"OK: offline installer created: {APP_DIR / 'INSTALL_ON_THIS_PC.cmd'}")
 
 
+def create_uninstall_script() -> None:
+    script = r'''@echo off
+setlocal
+title ML MicrOptik Uninstaller
+set "INSTALL_DIR=%LOCALAPPDATA%\Programs\ML MicrOptik"
+set "DESKTOP=%USERPROFILE%\Desktop"
+set "START_MENU=%APPDATA%\Microsoft\Windows\Start Menu\Programs\ML MicrOptik"
+
+echo Removing ML MicrOptik...
+if exist "%INSTALL_DIR%" rmdir /s /q "%INSTALL_DIR%"
+if exist "%DESKTOP%\ML MicrOptik.lnk" del /f /q "%DESKTOP%\ML MicrOptik.lnk"
+if exist "%DESKTOP%\Uninstall ML MicrOptik.lnk" del /f /q "%DESKTOP%\Uninstall ML MicrOptik.lnk"
+if exist "%START_MENU%\ML MicrOptik.lnk" del /f /q "%START_MENU%\ML MicrOptik.lnk"
+if exist "%START_MENU%\Uninstall ML MicrOptik.lnk" del /f /q "%START_MENU%\Uninstall ML MicrOptik.lnk"
+if exist "%START_MENU%" rmdir /s /q "%START_MENU%"
+
+echo Uninstallation completed.
+pause
+exit /b 0
+'''
+    script = script.replace("\r\n", "\n").replace("\n", "\r\n")
+    UNINSTALL_SCRIPT.write_text(script, encoding="utf-8-sig")
+    print(f"OK: uninstall script created: {UNINSTALL_SCRIPT}")
+
+
+def resolve_windows_paths() -> dict[str, Path]:
+    appdata = Path(os.environ.get("APPDATA", str(Path.home() / "AppData" / "Roaming")))
+    local_appdata = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
+    desktop_dir = Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Desktop"
+    start_menu_dir = appdata / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "ML MicrOptik"
+    install_dir = local_appdata / "Programs" / "ML MicrOptik"
+    return {
+        "appdata": appdata,
+        "local_appdata": local_appdata,
+        "desktop_dir": desktop_dir,
+        "start_menu_dir": start_menu_dir,
+        "install_dir": install_dir,
+    }
+
+
+def create_setup_launcher_files() -> None:
+    setup_ps1 = r'''$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
+[System.Windows.Forms.Application]::EnableVisualStyles()
+
+$sourceDir = '__SOURCE_DIR__'
+$installDir = '__INSTALL_DIR__'
+$desktopDir = '__DESKTOP_DIR__'
+$startMenuDir = '__START_MENU_DIR__'
+$appExe = '__APP_EXE__'
+$uninstallScript = '__UNINSTALL_SCRIPT__'
+$setupScript = '__SETUP_SCRIPT__'
+$setupCmd = '__SETUP_CMD__'
+
+function Ensure-Directory([string]$Path) {
+    if (-not (Test-Path $Path)) {
+        New-Item -ItemType Directory -Force -Path $Path | Out-Null
+    }
+}
+
+function New-Shortcut([string]$Path, [string]$Target, [string]$Description, [string]$IconPath) {
+    Ensure-Directory (Split-Path $Path -Parent)
+    $shell = New-Object -ComObject WScript.Shell
+    $shortcut = $shell.CreateShortcut($Path)
+    $shortcut.TargetPath = $Target
+    $shortcut.WorkingDirectory = Split-Path $Target -Parent
+    $shortcut.IconLocation = "$IconPath,0"
+    $shortcut.Description = $Description
+    $shortcut.Save()
+}
+
+function Install-OrUpdate {
+    Ensure-Directory $installDir
+    Copy-Item -Path (Join-Path $sourceDir '*') -Destination $installDir -Recurse -Force
+    New-Shortcut (Join-Path $desktopDir 'ML MicrOptik.lnk') (Join-Path $installDir 'ML_MicrOptik.exe') 'ML MicrOptik' $appExe
+    New-Shortcut (Join-Path $desktopDir 'Uninstall ML MicrOptik.lnk') $uninstallScript 'Uninstall ML MicrOptik' $appExe
+    Ensure-Directory $startMenuDir
+    New-Shortcut (Join-Path $startMenuDir 'ML MicrOptik.lnk') (Join-Path $installDir 'ML_MicrOptik.exe') 'ML MicrOptik' $appExe
+    New-Shortcut (Join-Path $startMenuDir 'Uninstall ML MicrOptik.lnk') $uninstallScript 'Uninstall ML MicrOptik' $appExe
+    New-Shortcut (Join-Path $desktopDir 'ML MicrOptik Setup.lnk') $setupCmd 'ML MicrOptik Setup' $appExe
+    New-Shortcut (Join-Path $startMenuDir 'ML MicrOptik Setup.lnk') $setupCmd 'ML MicrOptik Setup' $appExe
+    [System.Windows.Forms.MessageBox]::Show('Installation completed. The app is ready to use.', 'ML MicrOptik Setup', [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information) | Out-Null
+}
+
+function Remove-App {
+    if (Test-Path $installDir) {
+        Remove-Item $installDir -Recurse -Force
+    }
+    $paths = @(
+        (Join-Path $desktopDir 'ML MicrOptik.lnk'),
+        (Join-Path $desktopDir 'ML MicrOptik Setup.lnk'),
+        (Join-Path $desktopDir 'Uninstall ML MicrOptik.lnk'),
+        (Join-Path $startMenuDir 'ML MicrOptik.lnk'),
+        (Join-Path $startMenuDir 'ML MicrOptik Setup.lnk'),
+        (Join-Path $startMenuDir 'Uninstall ML MicrOptik.lnk')
+    )
+    foreach ($path in $paths) {
+        if (Test-Path $path) {
+            Remove-Item $path -Force
+        }
+    }
+    if (Test-Path $startMenuDir) {
+        Remove-Item $startMenuDir -Recurse -Force
+    }
+    [System.Windows.Forms.MessageBox]::Show('Uninstall completed.', 'ML MicrOptik Setup', [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information) | Out-Null
+}
+
+$form = New-Object System.Windows.Forms.Form
+$form.Text = 'ML MicrOptik Setup'
+$form.Size = New-Object System.Drawing.Size(360, 180)
+$form.StartPosition = 'CenterScreen'
+$form.FormBorderStyle = 'FixedDialog'
+$form.MaximizeBox = $false
+$form.MinimizeBox = $false
+
+$label = New-Object System.Windows.Forms.Label
+$label.Text = 'Choose an action for ML MicrOptik:'
+$label.Location = New-Object System.Drawing.Point(20, 20)
+$label.Size = New-Object System.Drawing.Size(300, 24)
+$form.Controls.Add($label)
+
+$installButton = New-Object System.Windows.Forms.Button
+$installButton.Text = 'Install / Update'
+$installButton.Location = New-Object System.Drawing.Point(20, 55)
+$installButton.Size = New-Object System.Drawing.Size(140, 32)
+$installButton.Add_Click({ Install-OrUpdate; $form.Close() })
+$form.Controls.Add($installButton)
+
+$removeButton = New-Object System.Windows.Forms.Button
+$removeButton.Text = 'Uninstall'
+$removeButton.Location = New-Object System.Drawing.Point(180, 55)
+$removeButton.Size = New-Object System.Drawing.Size(140, 32)
+$removeButton.Add_Click({ Remove-App; $form.Close() })
+$form.Controls.Add($removeButton)
+
+$cancelButton = New-Object System.Windows.Forms.Button
+$cancelButton.Text = 'Cancel'
+$cancelButton.Location = New-Object System.Drawing.Point(20, 100)
+$cancelButton.Size = New-Object System.Drawing.Size(300, 32)
+$cancelButton.Add_Click({ $form.Close() })
+$form.Controls.Add($cancelButton)
+
+[void]$form.ShowDialog()
+'''
+    replacements = {
+        '__SOURCE_DIR__': str(APP_DIR.resolve()),
+        '__INSTALL_DIR__': str(INSTALL_ROOT.resolve()),
+        '__DESKTOP_DIR__': str(DESKTOP_DIR.resolve()),
+        '__START_MENU_DIR__': str(START_MENU_DIR.resolve()),
+        '__APP_EXE__': str(EXE.resolve()),
+        '__UNINSTALL_SCRIPT__': str(UNINSTALL_SCRIPT.resolve()),
+        '__SETUP_SCRIPT__': str(SETUP_SCRIPT.resolve()),
+        '__SETUP_CMD__': str(SETUP_CMD.resolve()),
+    }
+    for key, value in replacements.items():
+        setup_ps1 = setup_ps1.replace(key, value)
+    SETUP_SCRIPT.write_text(setup_ps1, encoding="utf-8")
+    setup_cmd = r'''@echo off
+setlocal
+set "SCRIPT=%~dp0ML_MicrOptik_Setup.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT%"
+exit /b %ERRORLEVEL%
+'''
+    SETUP_CMD.write_text(setup_cmd, encoding="utf-8")
+    print(f"OK: setup launcher created: {SETUP_SCRIPT} and {SETUP_CMD}")
+
+
 def ps_quote(value: str | Path) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
 
-def create_shortcuts() -> None:
-    shortcut_name = "ML MicrOptik.lnk"
+def create_shortcut(path: Path, target: Path, description: str, working_dir: Path, icon_path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     command = "; ".join([
         "$shell = New-Object -ComObject WScript.Shell",
-        "$desktop = [Environment]::GetFolderPath('Desktop')",
-        "$startMenu = Join-Path ([Environment]::GetFolderPath('Programs')) 'ML MicrOptik'",
-        "New-Item -ItemType Directory -Force -Path $startMenu | Out-Null",
-        f"$targets = @((Join-Path $desktop {ps_quote(shortcut_name)}), (Join-Path $startMenu {ps_quote(shortcut_name)}))",
-        "foreach ($path in $targets) {",
-        "$shortcut = $shell.CreateShortcut($path)",
-        f"$shortcut.TargetPath = {ps_quote(EXE.resolve())}",
-        f"$shortcut.WorkingDirectory = {ps_quote(APP_DIR.resolve())}",
-        f"$shortcut.IconLocation = {ps_quote(str(EXE.resolve()) + ',0')}",
-        "$shortcut.Description = 'ML MicrOptik'",
+        f"$shortcut = $shell.CreateShortcut({ps_quote(str(path))})",
+        f"$shortcut.TargetPath = {ps_quote(str(target))}",
+        f"$shortcut.WorkingDirectory = {ps_quote(str(working_dir))}",
+        f"$shortcut.IconLocation = {ps_quote(str(icon_path) + ',0')}",
+        f"$shortcut.Description = {ps_quote(description)}",
         "$shortcut.Save()",
-        "Write-Output $path",
-        "}",
     ])
     run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command])
+
+
+def create_shortcuts() -> None:
+    paths = resolve_windows_paths()
+    desktop_dir = paths["desktop_dir"]
+    start_menu_dir = paths["start_menu_dir"]
+    create_shortcut(desktop_dir / "ML MicrOptik Setup.lnk", SETUP_CMD, "ML MicrOptik Setup", APP_DIR, EXE)
+    create_shortcut(desktop_dir / "ML MicrOptik.lnk", EXE, "ML MicrOptik", APP_DIR, EXE)
+    create_shortcut(desktop_dir / "Uninstall ML MicrOptik.lnk", UNINSTALL_SCRIPT, "Uninstall ML MicrOptik", APP_DIR, EXE)
+    create_shortcut(start_menu_dir / "ML MicrOptik Setup.lnk", SETUP_CMD, "ML MicrOptik Setup", APP_DIR, EXE)
+    create_shortcut(start_menu_dir / "ML MicrOptik.lnk", EXE, "ML MicrOptik", APP_DIR, EXE)
+    create_shortcut(start_menu_dir / "Uninstall ML MicrOptik.lnk", UNINSTALL_SCRIPT, "Uninstall ML MicrOptik", APP_DIR, EXE)
 
 
 def main() -> int:
@@ -177,10 +382,13 @@ def main() -> int:
     build_exe()
     copy_runtime_files()
     refresh_visual_cpp_runtime()
+    build_installer_exe()
     create_offline_install_script()
+    create_uninstall_script()
+    create_setup_launcher_files()
     create_shortcuts()
     print(f"OK: {EXE}")
-    print("OK: Desktop and Start Menu shortcuts created with the application icon.")
+    print("OK: Desktop and Start Menu shortcuts created, including an uninstall shortcut.")
     return 0
 
 

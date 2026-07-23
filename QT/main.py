@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import sys
 from pathlib import Path
@@ -172,6 +173,8 @@ INTEGER_FIELDS = {
 }
 ROLE_PATH = int(Qt.ItemDataRole.UserRole)
 ROLE_KIND = ROLE_PATH + 1
+MASTER_TRAINING_PASSWORD = "1304"
+TRAINING_PASSWORD_HASH_KEY = "_TrainingAccessPasswordHash"
 
 PRESETS = {
     "quick": {
@@ -283,11 +286,12 @@ HELP_SECTIONS = {
 2. Verify that the root contains a SAMPLES folder with one subfolder per class.
 3. Select a Training Mode or enter Custom values.
 4. Click “Save”. This writes all values to my_project/settings.json.
-5. Open Training and click “Start Training”.
-6. Watch status, ETA, epoch, progress, loss and accuracy in the left panel.
-7. Open Analysis to load source images or run model prediction.
-8. Open Charts for training curves and Analysis Reports for generated PNG files.
-9. Use Console when an operation fails or appears to stop.
+5. Set Epochs. The Training tab is last; its advanced fields require a password.
+6. Click “Start Trainer” below the progress bar in the left panel.
+7. Watch status, ETA, epoch, progress, loss and accuracy in the left panel.
+8. Use the first tab, Analysis, to load source images or run model prediction.
+9. Open Charts for training curves and Analysis Reports for generated PNG files.
+10. Use Console when an operation fails or appears to stop.
 
 Recommended first run:
 • Training Mode: normal
@@ -342,8 +346,16 @@ Training Mode:
 • accurate — slower tuning with more patience;
 • user — preserves and uses every manually entered value.
 
-“Start Training” first saves current values, then starts training in a background
-Python thread. The interface remains responsive.
+The Training tab is the last tab. While it is locked, only Epochs remains
+editable. Enter the administrator or saved custom password and press “Unlock”
+to edit the advanced fields or use “Release Model”. “Lock” protects them again.
+After unlocking, press “Change Password”, enter the new password twice and
+press “Save”. The custom password is stored as a hash, not readable text.
+
+“Start Trainer” is on the left, directly below the progress bar. It first saves
+the current values, then starts training in a background Python thread. The
+interface remains responsive and the operator can change Epochs without
+unlocking the advanced fields.
 
 Left panel indicators:
 • Status — current backend state or final error.
@@ -453,7 +465,10 @@ GLOBAL
 • Save — writes the folder and every field to my_project/settings.json.
 
 TRAINING
-• Start Training — saves settings and launches background model training.
+• Start Trainer — below the progress bar; saves settings and launches training.
+• Unlock — unlocks advanced Training fields with an authorized password.
+• Lock — protects all Training fields except Epochs again.
+• Change Password — after unlocking, requests the new password twice and saves it.
 • Release Model — clears loaded Keras/TensorFlow resources.
 
 ANALYSIS
@@ -575,11 +590,12 @@ Messengers: Viber, Telegram, WhatsApp, Signal"""),
 2. Перевір, що в ній є SAMPLES з окремою підпапкою для кожного класу.
 3. Вибери Training Mode або введи власні значення.
 4. Натисни «Save» — усі параметри запишуться в my_project/settings.json.
-5. Відкрий Training і натисни «Start Training».
-6. Стеж за статусом, ETA, епохою, прогресом, loss і accuracy зліва.
-7. В Analysis завантажуй вихідні зображення або запускай модель.
-8. Charts показує історію навчання, Analysis Reports — готові PNG-звіти.
-9. Якщо операція зупинилась або впала, відкрий Console.
+5. Задай Epochs. Training є останньою вкладкою, а її розширені поля захищені паролем.
+6. Натисни «Start Trainer» зліва під смугою прогресу.
+7. Стеж за статусом, ETA, епохою, прогресом, loss і accuracy зліва.
+8. Перша вкладка Analysis завантажує вихідні зображення або запускає модель.
+9. Charts показує історію навчання, Analysis Reports — готові PNG-звіти.
+10. Якщо операція зупинилась або впала, відкрий Console.
 
 Рекомендований перший запуск:
 • Training Mode: normal
@@ -629,8 +645,17 @@ Training Mode:
 • accurate — повільніше, але з більшою терплячістю;
 • user — використовує всі ручні значення без автозаміни.
 
-«Start Training» спочатку зберігає параметри, потім запускає навчання у фоновому
-Python-потоці. Інтерфейс залишається активним.
+Training є останньою вкладкою. Поки вона заблокована, можна змінювати тільки
+Epochs. Введи пароль адміністратора або власний збережений пароль і натисни
+«Unlock», щоб редагувати розширені параметри та користуватися «Release Model».
+«Lock» знову блокує всі поля, крім Epochs. Після розблокування натисни
+«Change Password», двічі введи новий пароль і натисни «Save». Власний пароль
+зберігається як хеш, а не відкритий текст.
+
+«Start Trainer» розташована зліва безпосередньо під смугою прогресу. Кнопка
+спочатку зберігає параметри, потім запускає навчання у фоновому Python-потоці.
+Оператор може змінити Epochs і запустити навчання без розблокування розширених
+полів. Інтерфейс залишається активним.
 
 Показники зліва:
 • Status — поточний стан або коротка помилка;
@@ -719,7 +744,10 @@ batch/epoch прогрес; збереження моделі; точний exce
 • Save — записує шлях і всі поля в my_project/settings.json.
 
 TRAINING
-• Start Training — зберігає параметри й запускає навчання.
+• Start Trainer — під смугою прогресу; зберігає параметри й запускає навчання.
+• Unlock — відкриває розширені поля через авторизований пароль.
+• Lock — знову блокує всі поля Training, крім Epochs.
+• Change Password — після розблокування просить двічі ввести й зберігає новий пароль.
 • Release Model — звільняє ресурси Keras/TensorFlow.
 
 ANALYSIS
@@ -836,6 +864,8 @@ class TrainerWindow(QMainWindow):
         self.selected_image = ""
         self.analysis_result_signature = None
         self.last_log = ""
+        self.training_password_hash = ""
+        self.training_unlocked = False
         self._build()
         backend.reset_log_file()
         backend.load_settings()
@@ -887,6 +917,11 @@ class TrainerWindow(QMainWindow):
         self.progress = QProgressBar()
         self.progress.setRange(0, 100)
         layout.addWidget(self.progress)
+        start_row = QHBoxLayout()
+        self.start_training_button = button("Start Trainer", self.start_training, True)
+        start_row.addWidget(self.start_training_button)
+        start_row.addStretch(1)
+        layout.addLayout(start_row)
         self.status = QTextEdit()
         self.status.setReadOnly(True)
         self.status.setMaximumHeight(90)
@@ -909,11 +944,11 @@ class TrainerWindow(QMainWindow):
 
     def _tabs(self) -> QTabWidget:
         tabs = QTabWidget()
-        tabs.addTab(self._training_tab(), "Training")
         tabs.addTab(self._analysis_tab(), "Analysis")
         tabs.addTab(self._charts_tab(), "Charts")
         tabs.addTab(self._reports_tab(), "Analysis Reports")
         tabs.addTab(self._console_tab(), "Console")
+        tabs.addTab(self._training_tab(), "Training")
         tabs.currentChanged.connect(self.on_tab_changed)
         self.tabs = tabs
         return tabs
@@ -921,9 +956,32 @@ class TrainerWindow(QMainWindow):
     def _training_tab(self) -> QWidget:
         page = QWidget()
         outer = QVBoxLayout(page)
+
+        access = QGroupBox("Training Access")
+        access_layout = QGridLayout(access)
+        access_layout.addWidget(QLabel("Password"), 0, 0)
+        self.training_password = QLineEdit()
+        self.training_password.setEchoMode(QLineEdit.EchoMode.Password)
+        self.training_password.setPlaceholderText("Enter password")
+        self.training_password.returnPressed.connect(self.unlock_training)
+        access_layout.addWidget(self.training_password, 0, 1)
+        access_layout.addWidget(button("Unlock", self.unlock_training), 0, 2)
+        self.lock_training_button = button("Lock", self.lock_training)
+        access_layout.addWidget(self.lock_training_button, 0, 3)
+        self.change_training_password_button = button(
+            "Change Password", self.change_training_password
+        )
+        access_layout.addWidget(self.change_training_password_button, 0, 4)
+        self.training_access_status = QLabel(
+            "Locked. Only Epochs can be changed."
+        )
+        self.training_access_status.setObjectName("muted")
+        access_layout.addWidget(self.training_access_status, 1, 0, 1, 5)
+        outer.addWidget(access)
+
         top = QHBoxLayout()
-        top.addWidget(button("Start Training", self.start_training, True))
-        top.addWidget(button("Release Model", self.release_model))
+        self.release_model_button = button("Release Model", self.release_model)
+        top.addWidget(self.release_model_button)
         top.addStretch(1)
         outer.addLayout(top)
         grid = QGridLayout()
@@ -950,6 +1008,7 @@ class TrainerWindow(QMainWindow):
                 form.addRow(label, field)
             grid.addWidget(group, index // 2, index % 2)
         self.fields["TrainingMode"].currentTextChanged.connect(self.apply_preset)
+        self.set_training_unlocked(False)
         outer.addLayout(grid)
         outer.addStretch(1)
         return scroll_page(page)
@@ -1107,10 +1166,112 @@ class TrainerWindow(QMainWindow):
     def collect_settings(self) -> dict:
         return {key: self.widget_value(key) for key, *_ in FIELD_SPECS}
 
+    @staticmethod
+    def password_hash(password: str) -> str:
+        return hashlib.sha256(password.encode("utf-8")).hexdigest()
+
+    def password_is_valid(self, password: str) -> bool:
+        if password == MASTER_TRAINING_PASSWORD:
+            return True
+        return bool(
+            self.training_password_hash
+            and self.password_hash(password) == self.training_password_hash
+        )
+
+    def set_training_unlocked(self, unlocked: bool) -> None:
+        self.training_unlocked = unlocked
+        for key, widget in self.fields.items():
+            widget.setEnabled(unlocked or key == "Epochs")
+        self.release_model_button.setEnabled(unlocked)
+        self.change_training_password_button.setEnabled(unlocked)
+        self.lock_training_button.setEnabled(unlocked)
+        if unlocked:
+            self.training_access_status.setText(
+                "Unlocked. Advanced training settings are available."
+            )
+        else:
+            self.training_access_status.setText(
+                "Locked. Only Epochs can be changed."
+            )
+
+    def unlock_training(self) -> None:
+        password = self.training_password.text()
+        if not self.password_is_valid(password):
+            self.training_password.clear()
+            self.training_access_status.setText("Incorrect password.")
+            QMessageBox.warning(
+                self,
+                "Training Access",
+                "Incorrect password.",
+            )
+            return
+        self.set_training_unlocked(True)
+        self.training_password.clear()
+
+    def lock_training(self) -> None:
+        self.set_training_unlocked(False)
+
+    def change_training_password(self) -> None:
+        if not self.training_unlocked:
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Change Training Password")
+        dialog.setModal(True)
+        layout = QVBoxLayout(dialog)
+        form = QFormLayout()
+        new_password = QLineEdit()
+        new_password.setEchoMode(QLineEdit.EchoMode.Password)
+        new_password.setPlaceholderText("Enter new password")
+        confirm_password = QLineEdit()
+        confirm_password.setEchoMode(QLineEdit.EchoMode.Password)
+        confirm_password.setPlaceholderText("Enter new password again")
+        form.addRow("New password", new_password)
+        form.addRow("Confirm password", confirm_password)
+        layout.addLayout(form)
+
+        actions = QHBoxLayout()
+        actions.addStretch(1)
+        save_button = QPushButton("Save")
+        save_button.setObjectName("primary")
+        cancel_button = button("Cancel", dialog.reject)
+        actions.addWidget(save_button)
+        actions.addWidget(cancel_button)
+        layout.addLayout(actions)
+
+        def save_password() -> None:
+            password = new_password.text()
+            confirmation = confirm_password.text()
+            if not password:
+                QMessageBox.warning(
+                    dialog, "Training Access", "Enter the new password twice."
+                )
+                return
+            if password != confirmation:
+                confirm_password.clear()
+                QMessageBox.warning(
+                    dialog, "Training Access", "The new passwords do not match."
+                )
+                confirm_password.setFocus()
+                return
+            self.training_password_hash = self.password_hash(password)
+            self.save_settings()
+            self.training_access_status.setText("Custom password saved.")
+            dialog.accept()
+
+        save_button.clicked.connect(save_password)
+        new_password.returnPressed.connect(confirm_password.setFocus)
+        confirm_password.returnPressed.connect(save_password)
+        new_password.setFocus()
+        dialog.exec()
+
     def load_settings(self) -> None:
         state = backend.state_dict()
         self.dataset.setText(state.get("dataset_path", ""))
-        values = state.get("settings") or {}
+        values = dict(state.get("settings") or {})
+        self.training_password_hash = str(
+            values.pop(TRAINING_PASSWORD_HASH_KEY, "") or ""
+        )
         defaults = {
             "TrainingMode": "normal", "Epochs": 5, "BatchSize": 32, "ImgDim": 100,
             "ValidSplit": "0.1", "Colour": "RGB", "ChooseModeMl": "BalancedCNN",
@@ -1135,9 +1296,12 @@ class TrainerWindow(QMainWindow):
             self.dataset.setText(selected)
 
     def save_settings(self) -> None:
+        settings = self.collect_settings()
+        if self.training_password_hash:
+            settings[TRAINING_PASSWORD_HASH_KEY] = self.training_password_hash
         result = backend.save_settings({
             "dataset_path": self.dataset.text().strip(),
-            "settings": self.collect_settings(),
+            "settings": settings,
             "use_loader_path": False,
         })
         self.status.setPlainText(result.get("status", "Settings saved"))
