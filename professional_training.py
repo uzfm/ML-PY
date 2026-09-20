@@ -463,6 +463,7 @@ def _decode_image(
     image_size: int,
     channels: int,
     class_count: int,
+    raw_pixels: bool = False,
 ):
     content = tf.io.read_file(path)
     image = tf.io.decode_image(
@@ -472,14 +473,19 @@ def _decode_image(
     image = tf.image.resize(
         image, [image_size, image_size], method="bilinear", antialias=True
     )
-    # Canonical preprocessing contract: every model receives float32 0..1.
-    image = tf.cast(image, tf.float32) / 255.0
-    image = tf.clip_by_value(image, 0.0, 1.0)
+    image = tf.cast(image, tf.float32)
+    if raw_pixels:
+        image = tf.clip_by_value(image, 0.0, 255.0)
+    else:
+        # Canonical preprocessing contract for the modern architectures.
+        image = tf.clip_by_value(image / 255.0, 0.0, 1.0)
     return image, tf.one_hot(label, class_count, dtype=tf.float32)
 
 
-def _augment(index, item, seed: int, rgb: bool):
+def _augment(index, item, seed: int, rgb: bool, raw_pixels: bool = False):
     image, label = item
+    if raw_pixels:
+        image = image / 255.0
     base_seed = tf.stack(
         [tf.cast(seed, tf.int32), tf.cast(index % 2147483647, tf.int32)]
     )
@@ -491,7 +497,10 @@ def _augment(index, item, seed: int, rgb: bool):
     if rgb:
         image = tf.image.stateless_random_saturation(image, 0.85, 1.15, seeds[4])
         image = tf.image.stateless_random_hue(image, 0.04, seeds[5])
-    return tf.clip_by_value(image, 0.0, 1.0), label
+    image = tf.clip_by_value(image, 0.0, 1.0)
+    if raw_pixels:
+        image = image * 255.0
+    return image, label
 
 
 def _make_dataset(
@@ -504,6 +513,9 @@ def _make_dataset(
     paths = [str(record.path) for record in records]
     labels = [record.label for record in records]
     channels = 3 if config.Colour == "RGB" else 1
+    raw_pixels = str(getattr(config, "ChooseModeMl", "")).strip().lower() in {
+        "modelbeans", "resfast64"
+    }
     dataset = tf.data.Dataset.from_tensor_slices((paths, labels))
     options = tf.data.Options()
     options.experimental_deterministic = True
@@ -516,7 +528,7 @@ def _make_dataset(
         )
     dataset = dataset.map(
         lambda path, label: _decode_image(
-            path, label, config.ImgDim, channels, class_count
+            path, label, config.ImgDim, channels, class_count, raw_pixels
         ),
         num_parallel_calls=tf.data.AUTOTUNE,
         deterministic=True,
@@ -524,7 +536,7 @@ def _make_dataset(
     if training:
         dataset = dataset.enumerate().map(
             lambda index, item: _augment(
-                index, item, config.RandomSeed, config.Colour == "RGB"
+                index, item, config.RandomSeed, config.Colour == "RGB", raw_pixels
             ),
             num_parallel_calls=tf.data.AUTOTUNE,
             deterministic=True,
@@ -536,11 +548,10 @@ def prepare_data(samples_root: str | Path, config, run_directory: Path) -> DataB
     records, class_names = collect_samples(samples_root, config)
     splits = split_samples(records, class_names, config)
     dataset_hash = write_split_manifest(run_directory, splits, config)
-    batch_size = min(config.BatchSize, config.MaxBatchSize)
-    if batch_size != config.BatchSize:
-        print(
-            f"BatchSize capped from {config.BatchSize} to MaxBatchSize={batch_size}."
-        )
+    # BatchSize is an explicit operator setting. Do not silently replace it
+    # with a hidden profile limit: the value shown in the UI must be the value
+    # used by the training dataset.
+    batch_size = config.BatchSize
     train_records, validation_records, test_records = splits
     class_weights = None
     if config.ClassWeightMode == "auto":
@@ -620,6 +631,46 @@ def save_history(history, run_directory: Path) -> None:
     )
 
 
+def _class_aware_figure_size(
+    class_names: list[str],
+    *,
+    base_width: float,
+    base_height: float,
+    cell_size: float = 0.42,
+) -> tuple[float, float]:
+    """Return a proportional figure size, growing only after overflow.
+
+    The original report sizes are deliberately kept for normal taxonomies.
+    Only classes beyond the capacity of that base canvas add space, and both
+    dimensions grow by the same factor so a table does not become a flat
+    strip.
+    """
+    count = max(1, len(class_names))
+    base_capacity = 15
+    if count <= base_capacity:
+        return base_width, base_height
+    width = base_width + (count - base_capacity) * min(cell_size, 0.30)
+    scale = width / base_width
+    return width, base_height * scale
+
+
+def _class_aware_tick_font(class_count: int) -> float:
+    return max(5.0, min(10.0, 11.0 - max(0, class_count - 15) * 0.08))
+
+
+def _class_bar_figure_size(
+    class_count: int,
+    *,
+    base_width: float,
+    base_height: float,
+) -> tuple[float, float]:
+    """Size horizontal class charts by rows, only after the base fits."""
+    count = max(1, class_count)
+    if count <= 15:
+        return base_width, base_height
+    return base_width, base_height + (count - 15) * 0.32
+
+
 def _save_report_plots(
     output_directory: Path,
     class_names: list[str],
@@ -631,32 +682,52 @@ def _save_report_plots(
 ) -> None:
     output_directory.mkdir(parents=True, exist_ok=True)
 
-    def draw_matrix(values, title, file_name, value_format):
-        figure, axis = plt.subplots(figsize=(8, 7))
+    def draw_matrix(
+        values,
+        title,
+        file_name,
+        value_format,
+        base_width=8.0,
+        stretch_cells=False,
+    ):
+        figure, axis = plt.subplots(
+            figsize=_class_aware_figure_size(
+                class_names,
+                base_width=base_width,
+                base_height=7.0,
+            )
+        )
         image = axis.imshow(values, cmap="Blues", vmin=0)
+        if stretch_cells:
+            axis.set_aspect("auto")
         figure.colorbar(image, ax=axis)
         axis.set_xticks(
             range(len(class_names)), class_names, rotation=35, ha="right"
         )
         axis.set_yticks(range(len(class_names)), class_names)
+        tick_font = _class_aware_tick_font(len(class_names))
+        axis.tick_params(axis="both", labelsize=tick_font)
         axis.set_xlabel("Predicted class")
         axis.set_ylabel("Actual class")
         axis.set_title(title)
         threshold = float(np.max(values)) * 0.55 if values.size else 0
+        value_font = max(5.0, min(9.0, 10.0 - max(0, len(class_names) - 15) * 0.08))
         for row in range(values.shape[0]):
             for column in range(values.shape[1]):
                 value = values[row, column]
+                label = value_format(value)
                 axis.text(
                     column,
                     row,
-                    value_format(value),
+                    label,
                     ha="center",
                     va="center",
                     color="white" if value > threshold else "black",
                     fontweight="bold",
+                    fontsize=value_font,
                 )
-        figure.tight_layout()
-        figure.savefig(output_directory / file_name, dpi=160)
+        figure.tight_layout(pad=1.2)
+        figure.savefig(output_directory / file_name, dpi=160, bbox_inches="tight")
         plt.close(figure)
 
     draw_matrix(
@@ -664,6 +735,8 @@ def _save_report_plots(
         "Independent test — confusion matrix (sample count)",
         "confusion_matrix.png",
         lambda value: str(int(value)),
+        base_width=14.0,
+        stretch_cells=True,
     )
     row_totals = matrix.sum(axis=1, keepdims=True)
     normalized = np.divide(
@@ -676,14 +749,29 @@ def _save_report_plots(
         normalized,
         "Independent test — recall by actual class",
         "confusion_matrix_percent.png",
-        lambda value: f"{float(value) * 100:.1f}%",
+        lambda value: (
+            "0%"
+            if float(value) == 0
+            else f"{float(value) * 100:.1f}%"
+        ),
+        base_width=14.0,
+        stretch_cells=True,
     )
 
     metric_names = ("precision", "recall", "f1-score")
     positions = np.arange(len(class_names))
-    width = 0.24
-    figure, axis = plt.subplots(figsize=(10, 6))
+    figure, axis = plt.subplots(
+        figsize=_class_bar_figure_size(
+            len(class_names),
+            base_width=10.0,
+            base_height=6.0,
+        )
+    )
     colors = ("#2563eb", "#16a34a", "#dc2626")
+    bar_height = 0.24
+    value_font = max(5.0, min(9.0, 10.0 - max(0, len(class_names) - 15) * 0.08))
+    # Horizontal rows keep long class names readable and avoid overlapping
+    # labels when the taxonomy grows.
     for metric_index, (metric_name, color) in enumerate(
         zip(metric_names, colors)
     ):
@@ -691,22 +779,26 @@ def _save_report_plots(
             float(report[class_name][metric_name])
             for class_name in class_names
         ]
-        bars = axis.bar(
-            positions + (metric_index - 1) * width,
+        bars = axis.barh(
+            positions + (metric_index - 1) * bar_height,
             values,
-            width,
+            height=bar_height,
             label=metric_name.replace("-", " ").title(),
             color=color,
         )
-        axis.bar_label(bars, fmt="%.2f", padding=3, fontsize=9)
-    axis.set_xticks(positions, class_names)
-    axis.set_ylim(0, 1.12)
-    axis.set_ylabel("Score (0–1)")
+        axis.bar_label(bars, fmt="%.2f", padding=3, fontsize=value_font)
+    axis.set_yticks(positions, class_names)
+    axis.tick_params(axis="y", labelsize=_class_aware_tick_font(len(class_names)))
+    axis.invert_yaxis()
+    axis.set_xlim(0, 1.12)
+    axis.set_xlabel("Score (0–1)")
     axis.set_title("Independent test — quality for each class")
-    axis.grid(axis="y", alpha=0.25)
-    axis.legend(loc="upper right")
-    figure.tight_layout()
-    figure.savefig(output_directory / "class_metrics.png", dpi=160)
+    axis.grid(axis="x", alpha=0.25)
+    axis.legend(loc="upper left", bbox_to_anchor=(1.01, 1.0))
+    figure.tight_layout(pad=1.2, rect=(0, 0, 0.86, 1))
+    figure.savefig(
+        output_directory / "class_metrics.png", dpi=160, bbox_inches="tight"
+    )
     plt.close(figure)
 
     actual_counts = np.bincount(
@@ -715,30 +807,42 @@ def _save_report_plots(
     predicted_counts = np.bincount(
         predictions, minlength=len(class_names)
     )
-    figure, axis = plt.subplots(figsize=(10, 6))
-    actual_bars = axis.bar(
-        positions - 0.2,
+    figure, axis = plt.subplots(
+        figsize=_class_bar_figure_size(
+            len(class_names),
+            base_width=10.0,
+            base_height=6.0,
+        )
+    )
+    bar_height = 0.36
+    actual_bars = axis.barh(
+        positions - bar_height / 2,
         actual_counts,
-        0.4,
+        height=bar_height,
         label="Actual samples",
         color="#2563eb",
     )
-    predicted_bars = axis.bar(
-        positions + 0.2,
+    predicted_bars = axis.barh(
+        positions + bar_height / 2,
         predicted_counts,
-        0.4,
+        height=bar_height,
         label="Model predictions",
         color="#f97316",
     )
-    axis.bar_label(actual_bars, padding=3)
-    axis.bar_label(predicted_bars, padding=3)
-    axis.set_xticks(positions, class_names)
-    axis.set_ylabel("Number of samples")
+    value_font = max(5.0, min(9.0, 10.0 - max(0, len(class_names) - 15) * 0.08))
+    axis.bar_label(actual_bars, padding=3, fontsize=value_font)
+    axis.bar_label(predicted_bars, padding=3, fontsize=value_font)
+    axis.set_yticks(positions, class_names)
+    axis.tick_params(axis="y", labelsize=_class_aware_tick_font(len(class_names)))
+    axis.invert_yaxis()
+    axis.set_xlabel("Number of samples")
     axis.set_title("Independent test — actual vs predicted classes")
-    axis.grid(axis="y", alpha=0.25)
-    axis.legend()
-    figure.tight_layout()
-    figure.savefig(output_directory / "class_distribution.png", dpi=160)
+    axis.grid(axis="x", alpha=0.25)
+    axis.legend(loc="upper left", bbox_to_anchor=(1.01, 1.0))
+    figure.tight_layout(pad=1.2, rect=(0, 0, 0.86, 1))
+    figure.savefig(
+        output_directory / "class_distribution.png", dpi=160, bbox_inches="tight"
+    )
     plt.close(figure)
 
     correct_mask = predictions == true_labels
@@ -968,15 +1072,21 @@ def save_classification_report(
     return summary
 
 
-def copy_run_artifacts(model_root: str | Path, run_directory: Path) -> None:
+def copy_run_artifacts(
+    model_root: str | Path,
+    run_directory: Path,
+    keras_path: str | Path | None = None,
+    h5_path: str | Path | None = None,
+) -> None:
     root = Path(model_root)
-    for name in (
-        "model.keras",
-        "model.h5",
-        "model.onnx",
-        "Labels.txt",
-        "Settings.txt",
-    ):
+    named_sources = {
+        "model.keras": Path(keras_path) if keras_path else root / "model.keras",
+        "model.h5": Path(h5_path) if h5_path else root / "model.h5",
+    }
+    for target_name, source in named_sources.items():
+        if source.is_file():
+            shutil.copy2(source, run_directory / target_name)
+    for name in ("model.onnx", "Labels.txt", "Settings.txt"):
         source = root / name
         if source.is_file():
             shutil.copy2(source, run_directory / name)

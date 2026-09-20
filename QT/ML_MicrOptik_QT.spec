@@ -3,7 +3,7 @@ from PyInstaller.utils.hooks import collect_all
 
 datas = []
 binaries = []
-hiddenimports = ['TenserflowML', 'train_model', 'tensorflow', 'keras', 'sklearn', 'PIL', 'matplotlib.backends.backend_qtagg']
+hiddenimports = ['TenserflowML', 'backend', 'train_model', 'help_content', 'report_analyzer', 'tensorflow', 'keras', 'sklearn', 'PIL', 'matplotlib.backends.backend_qtagg']
 tmp_ret = collect_all('qdarktheme')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 tmp_ret = collect_all('tensorflow')
@@ -12,7 +12,7 @@ datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 
 a = Analysis(
     ['E:\\PROGRAM\\ML PY STGS_HTML\\QT\\main.py'],
-    pathex=['E:\\PROGRAM\\ML PY STGS_HTML', 'E:\\PROGRAM\\ML PY STGS_HTML\\my_project'],
+    pathex=['E:\\PROGRAM\\ML PY STGS_HTML', 'E:\\PROGRAM\\ML PY STGS_HTML\\QT'],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,

@@ -25,21 +25,21 @@ try:
     TSNE_AVAILABLE = True
 except ImportError:
     TSNE_AVAILABLE = False
-    print(f"{Fore.YELLOW}⚠️  TSNE не доступний{Style.RESET_ALL}")
+    print(f"{Fore.YELLOW}⚠️  TSNE is not available{Style.RESET_ALL}")
 
 try:
     import matplotlib.pyplot as plt
     MATPLOTLIB_AVAILABLE = True
 except ImportError:
     MATPLOTLIB_AVAILABLE = False
-    print(f"{Fore.YELLOW}⚠️  Matplotlib не доступний{Style.RESET_ALL}")
+    print(f"{Fore.YELLOW}⚠️  Matplotlib is not available{Style.RESET_ALL}")
 
 try:
     import seaborn as sns
     SEABORN_AVAILABLE = True
 except ImportError:
     SEABORN_AVAILABLE = False
-    print(f"{Fore.YELLOW}⚠️  Seaborn не доступний{Style.RESET_ALL}")
+    print(f"{Fore.YELLOW}⚠️  Seaborn is not available{Style.RESET_ALL}")
 
 
 class MetricLearningConfig:
@@ -283,8 +283,8 @@ class MetricLearningModel:
         
         backbone = keras.Model(inputs, embeddings, name="backbone")
         
-        print(f"{Fore.GREEN}✅ Backbone створений БЕЗ L2 нормалізації: {backbone.input_shape} -> {backbone.output_shape}{Style.RESET_ALL}")
-        print(f"{Fore.CYAN}📊 Параметри backbone: {backbone.count_params():,}{Style.RESET_ALL}")
+        print(f"{Fore.GREEN}✅ Backbone created WITHOUT L2 normalization: {backbone.input_shape} -> {backbone.output_shape}{Style.RESET_ALL}")
+        print(f"{Fore.CYAN}📊 Backbone parameters: {backbone.count_params():,}{Style.RESET_ALL}")
         
         return backbone
     
@@ -493,10 +493,10 @@ class MetricLearningEvaluator:
                            save_path: str = None) -> None:
         """Візуалізує embeddings за допомогою t-SNE"""
         if not TSNE_AVAILABLE or not MATPLOTLIB_AVAILABLE:
-            print(f"{Fore.YELLOW}⚠️  Візуалізація недоступна - відсутні залежності{Style.RESET_ALL}")
+            print(f"{Fore.YELLOW}⚠️  Visualization is unavailable because dependencies are missing{Style.RESET_ALL}")
             return
             
-        print(f"{Fore.CYAN}🎨 Створення візуалізації embeddings...{Style.RESET_ALL}")
+        print(f"{Fore.CYAN}🎨 Creating embedding visualization...{Style.RESET_ALL}")
         
         embeddings = self.compute_embeddings(images)
         
@@ -521,7 +521,7 @@ class MetricLearningEvaluator:
         
         if save_path:
             plt.savefig(save_path, dpi=300, bbox_inches='tight')
-            print(f"{Fore.GREEN}✅ Візуалізація збережена: {save_path}{Style.RESET_ALL}")
+            print(f"{Fore.GREEN}✅ Visualization saved: {save_path}{Style.RESET_ALL}")
         
         plt.show()
 
@@ -543,7 +543,7 @@ def train_metric_learning_model(images: np.ndarray, labels: np.ndarray,
     Returns:
         Tuple[навчена модель, embedding модель]
     """
-    print(f"{Fore.CYAN}🚀 Початок навчання Metric Learning моделі ({model_type})...{Style.RESET_ALL}")
+    print(f"{Fore.CYAN}🚀 Starting Metric Learning model training ({model_type})...{Style.RESET_ALL}")
     
     num_classes = len(np.unique(labels))
     input_shape = images.shape[1:]
@@ -588,14 +588,14 @@ def train_metric_learning_model(images: np.ndarray, labels: np.ndarray,
             verbose=1
         )
     
-    print(f"{Fore.GREEN}✅ Навчання завершено!{Style.RESET_ALL}")
+    print(f"{Fore.GREEN}✅ Training completed!{Style.RESET_ALL}")
     
     return model, ml_model.embedding_model
 
 
 # Приклад використання
 if __name__ == "__main__":
-    print(f"{Fore.CYAN}🎯 Тестування Metric Learning модуля{Style.RESET_ALL}")
+    print(f"{Fore.CYAN}🎯 Testing the Metric Learning module{Style.RESET_ALL}")
     
     # Створюємо тестові дані
     np.random.seed(42)
@@ -622,6 +622,6 @@ if __name__ == "__main__":
         k=5
     )
     
-    print(f"{Fore.GREEN}📊 Результати оцінки:{Style.RESET_ALL}")
+    print(f"{Fore.GREEN}📊 Evaluation results:{Style.RESET_ALL}")
     for metric, value in metrics.items():
         print(f"  {Fore.YELLOW}✨ {metric}: {value:.4f}{Style.RESET_ALL}")

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import inspect
 import sys
 import tempfile
 import unittest
@@ -17,13 +18,13 @@ if str(PROJECT_ROOT) not in sys.path:
 
 import TenserflowML
 import professional_training
+from QT.train_model import ProgressCallback
 
 
 def _settings(**overrides):
     values = {
         "Epochs": 1,
         "BatchSize": 2,
-        "MaxBatchSize": 2,
         "ImgDim": 16,
         "SplitMode": "group",
         "ValidSplit": 0.25,
@@ -42,7 +43,6 @@ def _settings(**overrides):
         "DropoutRate3": 0.3,
         "L2Regularization": 0.0001,
         "MonitorMetric": "val_loss",
-        "EarlyStoppingPatience": 2,
         "ReduceLRPatience": 1,
         "ReduceLRFactor": 0.5,
         "SaveBestOnly": True,
@@ -180,6 +180,31 @@ class ProfessionalTrainingTests(unittest.TestCase):
             )
             self.assertEqual(manifest, second_manifest)
 
+    def test_requested_batch_size_is_used_exactly(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _create_flat_dataset(root)
+            config = TenserflowML.Config(
+                _settings(
+                    BatchSize=5,
+                    SplitMode="stratified_random",
+                    ValidSplit=0.2,
+                    TestSplit=0.2,
+                )
+            )
+            run = professional_training.create_run_directory(root, config)
+            data = professional_training.prepare_data(
+                root / "SAMPLES", config, run
+            )
+
+            self.assertEqual(data.effective_batch_size, 5)
+            images, _ = next(iter(data.train_dataset))
+            self.assertEqual(int(images.shape[0]), 5)
+            summary = json.loads(
+                (run / "data_summary.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(summary["effective_batch_size"], 5)
+
     def test_architecture_modes_are_distinct_and_have_no_rescaling_layer(self):
         models = {}
         for mode in ("FastCNN", "BalancedCNN", "ComplexCNN"):
@@ -194,21 +219,213 @@ class ProfessionalTrainingTests(unittest.TestCase):
                 any(layer.__class__.__name__ == "Rescaling" for layer in model.layers)
             )
 
+    def test_efficientnet_b0_factory_model_and_input_contract(self):
+        config = TenserflowML.Config(
+            _settings(ChooseModeMl="EfficientNet-B0", ImgDim=32)
+        )
+        factory = TenserflowML.model_factory_by_mode(config)
+        self.assertIs(factory, TenserflowML.ModelEfficientNetB0)
+        self.assertEqual(
+            TenserflowML.model_label_by_mode(config),
+            "EfficientNet-B0",
+        )
+        model = factory(2, config)
+        self.assertEqual(model.name, "efficientnet_b0_classifier")
+        self.assertEqual(model.input_shape, (None, 32, 32, 3))
+        self.assertEqual(model.output_shape, (None, 2))
+        self.assertTrue(
+            any(
+                layer.name == "efficientnet_b0_backbone"
+                for layer in model.layers
+            )
+        )
+        self.assertEqual(model.get_layer("features").output_shape[-1], 1280)
+        prediction = model(np.zeros((1, 32, 32, 3), dtype=np.float32))
+        self.assertEqual(tuple(prediction.shape), (1, 2))
+        self.assertAlmostEqual(float(np.sum(prediction.numpy())), 1.0, places=3)
+
+    def test_standard_models_build_predict_and_expose_features(self):
+        expected = {
+            "MobileNetV4": (
+                TenserflowML.ModelMobileNetV4,
+                "mobilenet_v4_conv_small_classifier",
+                1280,
+            ),
+            "ConvNeXt-Atto": (
+                TenserflowML.ModelConvNeXtAtto,
+                "convnext_atto_classifier",
+                320,
+            ),
+            "EfficientNet-B0": (
+                TenserflowML.ModelEfficientNetB0,
+                "efficientnet_b0_classifier",
+                1280,
+            ),
+            "ResNet18": (
+                TenserflowML.ModelResNet18,
+                "resnet18_classifier",
+                512,
+            ),
+        }
+        for mode, (factory, model_name, feature_size) in expected.items():
+            with self.subTest(mode=mode):
+                config = TenserflowML.Config(
+                    _settings(ChooseModeMl=mode, ImgDim=32)
+                )
+                self.assertIs(
+                    TenserflowML.model_factory_by_mode(config),
+                    factory,
+                )
+                self.assertEqual(
+                    TenserflowML.model_label_by_mode(config),
+                    mode,
+                )
+                model = factory(2, config)
+                self.assertEqual(model.name, model_name)
+                self.assertEqual(
+                    model.get_layer("features").output_shape[-1],
+                    feature_size,
+                )
+                prediction = model(
+                    np.zeros((1, 32, 32, 3), dtype=np.float32),
+                    training=False,
+                ).numpy()
+                self.assertEqual(prediction.shape, (1, 2))
+                self.assertAlmostEqual(
+                    float(np.sum(prediction)),
+                    1.0,
+                    places=3,
+                )
+                TenserflowML.release_tensorflow_resources(model)
+
+    def test_every_standard_model_resumes_optimizer_and_weights(self):
+        sample_x = np.linspace(
+            0.0,
+            1.0,
+            num=2 * 32 * 32 * 3,
+            dtype=np.float32,
+        ).reshape((2, 32, 32, 3))
+        sample_y = np.asarray(((1.0, 0.0), (0.0, 1.0)), dtype=np.float32)
+        for mode in (
+            "MobileNetV4",
+            "ConvNeXt-Atto",
+            "EfficientNet-B0",
+            "ResNet18",
+        ):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temporary:
+                config = TenserflowML.Config(
+                    _settings(
+                        ChooseModeMl=mode,
+                        ImgDim=32,
+                        DropoutRate1=0.0,
+                        DropoutRate2=0.0,
+                        DropoutRate3=0.0,
+                    )
+                )
+                factory = TenserflowML.model_factory_by_mode(config)
+                model = factory(2, config)
+                model.train_on_batch(sample_x, sample_y)
+                iterations_before_save = int(
+                    model.optimizer.iterations.numpy()
+                )
+                model_path = Path(temporary) / "model.keras"
+                model.save(model_path)
+
+                loaded = TenserflowML.keras.models.load_model(
+                    model_path,
+                    compile=True,
+                )
+                expected_model = factory(2, config)
+                self.assertTrue(
+                    TenserflowML._models_are_compatible(
+                        loaded,
+                        expected_model,
+                    )
+                )
+                self.assertEqual(
+                    int(loaded.optimizer.iterations.numpy()),
+                    iterations_before_save,
+                )
+                loaded.train_on_batch(sample_x, sample_y)
+                self.assertGreater(
+                    int(loaded.optimizer.iterations.numpy()),
+                    iterations_before_save,
+                )
+                TenserflowML.release_tensorflow_resources(
+                    model,
+                    loaded,
+                    expected_model,
+                )
+
+    def test_nested_factory_model_compatibility_ignores_generated_names(self):
+        config = TenserflowML.Config(
+            _settings(ChooseModeMl="EfficientNet-B0", ImgDim=32)
+        )
+        first = TenserflowML.ModelEfficientNetB0(2, config)
+        # Advance Keras' automatic name counters before constructing the same
+        # architecture again. Full JSON comparison would reject this model.
+        _ = TenserflowML.ModelInst1(2, config)
+        second = TenserflowML.ModelEfficientNetB0(2, config)
+
+        self.assertTrue(TenserflowML._models_are_compatible(first, second))
+
     def test_validation_rejects_unsafe_settings(self):
         with self.assertRaisesRegex(ValueError, "ReduceLRPatience"):
-            TenserflowML.Config(
-                _settings(EarlyStoppingPatience=2, ReduceLRPatience=2)
-            )
+            TenserflowML.Config(_settings(ReduceLRPatience=0))
         with self.assertRaisesRegex(ValueError, "ValidSplit"):
             TenserflowML.Config(_settings(ValidSplit=0.8, TestSplit=0.2))
+        with self.assertRaisesRegex(ValueError, "at least 32"):
+            TenserflowML.Config(
+                _settings(ChooseModeMl="EfficientNet-B0", ImgDim=31)
+            )
 
-    def test_one_epoch_creates_independent_report_and_run_manifest(self):
+    def test_active_training_has_no_automatic_early_stopping(self):
+        fit_source = inspect.getsource(TenserflowML.Fit)
+        self.assertNotIn("EarlyStopping", fit_source)
+
+    def test_manual_stop_finishes_epoch_and_stops_before_next_epoch(self):
+        events = []
+        callback = ProgressCallback(
+            lambda message, value=None, meta=None: events.append(
+                (message, value, meta)
+            ),
+            stop_requested=lambda: True,
+        )
+
+        class FakeModel:
+            stop_training = False
+
+        callback.set_model(FakeModel())
+        callback.set_params({"epochs": 200, "steps": 2})
+        callback.on_train_begin()
+        callback.on_epoch_begin(0)
+        callback.on_epoch_end(
+            0,
+            {
+                "loss": 0.5,
+                "accuracy": 0.8,
+                "val_loss": 0.6,
+                "val_accuracy": 0.75,
+            },
+        )
+
+        self.assertTrue(callback.stopped)
+        self.assertTrue(callback.model.stop_training)
+        self.assertTrue(
+            any(
+                isinstance(meta, dict) and meta.get("phase") == "stopping"
+                for _, _, meta in events
+            )
+        )
+
+    def test_requested_epochs_complete_and_create_reports(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             _create_group_dataset(root)
-            config = TenserflowML.Config(_settings())
+            config = TenserflowML.Config(_settings(Epochs=3))
             history = TenserflowML.Fit(root, config)
 
+            self.assertEqual(len(history.history["loss"]), 3)
             run = Path(history.run_directory)
             self.assertEqual(run.parent.name, "training_runs")
             self.assertTrue((run / "split_manifest.csv").is_file())

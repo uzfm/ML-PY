@@ -13,6 +13,46 @@ from sklearn.metrics import silhouette_score
 from sklearn.metrics.pairwise import euclidean_distances, cosine_similarity
 
 
+def _class_aware_figure_size(
+    class_names: list[str],
+    *,
+    base_width: float,
+    base_height: float,
+    cell_size: float = 0.42,
+) -> tuple[float, float]:
+    """Grow class plots only when the base canvas cannot hold the labels.
+
+    Keeping the original dimensions for normal class counts avoids enlarging
+    reports that already fit. Extra classes enlarge both dimensions using the
+    original aspect ratio, so heatmaps stay proportional instead of becoming
+    wide, flat strips.
+    """
+    count = max(1, len(class_names))
+    base_capacity = 15
+    if count <= base_capacity:
+        return base_width, base_height
+    width = base_width + (count - base_capacity) * min(cell_size, 0.30)
+    scale = width / base_width
+    return width, base_height * scale
+
+
+def _class_aware_tick_font(class_count: int) -> float:
+    return max(5.0, min(10.0, 11.0 - max(0, class_count - 15) * 0.08))
+
+
+def _class_bar_figure_size(
+    class_count: int,
+    *,
+    base_width: float,
+    base_height: float,
+) -> tuple[float, float]:
+    """Size horizontal class charts by rows, only after the base fits."""
+    count = max(1, class_count)
+    if count <= 15:
+        return base_width, base_height
+    return base_width, base_height + (count - 15) * 0.32
+
+
 class EmbeddingAnalyzer:
     def __init__(self, embedding_model, class_names=None):
         self.embedding_model = embedding_model
@@ -65,20 +105,38 @@ class EmbeddingAnalyzer:
         else:
             points = embeddings[:, :2] if embeddings.shape[1] >= 2 else np.c_[np.arange(len(embeddings)), embeddings[:, 0]]
 
-        plt.figure(figsize=(12, 8))
         unique_labels = sorted(set(labels.tolist()))
+        legend_columns = max(1, min(4, (len(unique_labels) + 19) // 20))
+        figure, axis = plt.subplots(
+            figsize=(
+                max(12.0, 10.5 + legend_columns * 1.5),
+                max(8.0, 7.0 + len(unique_labels) * 0.04),
+            )
+        )
         colors = plt.cm.tab20(np.linspace(0, 1, max(len(unique_labels), 1)))
         for idx, label in enumerate(unique_labels):
             mask = labels == label
-            plt.scatter(points[mask, 0], points[mask, 1], s=18, alpha=0.75, color=colors[idx], label=self._label_name(int(label)))
-        plt.title("Independent test — embedding distribution")
-        plt.xlabel("Component 1")
-        plt.ylabel("Component 2")
-        plt.legend(loc="best", fontsize=8)
-        plt.tight_layout()
+            axis.scatter(
+                points[mask, 0],
+                points[mask, 1],
+                s=18,
+                alpha=0.75,
+                color=colors[idx],
+                label=self._label_name(int(label)),
+            )
+        axis.set_title("Independent test — embedding distribution")
+        axis.set_xlabel("Component 1")
+        axis.set_ylabel("Component 2")
+        axis.legend(
+            loc="upper left",
+            bbox_to_anchor=(1.02, 1),
+            fontsize=max(6, min(9, 10 - len(unique_labels) * 0.05)),
+            ncol=legend_columns,
+        )
+        figure.tight_layout(rect=(0, 0, 0.82, 1))
         if save_path:
-            plt.savefig(save_path, dpi=240, bbox_inches="tight")
-        plt.close()
+            figure.savefig(save_path, dpi=240, bbox_inches="tight")
+        plt.close(figure)
         return {"points": points.tolist()}
 
     def compute_class_centers(self):
@@ -152,16 +210,28 @@ class EmbeddingAnalyzer:
             heat_path = None
             if save_path:
                 heat_path = str(Path(save_path).with_name("class_similarity_heatmap.png"))
-            plt.figure(figsize=(10, 8))
-            plt.imshow(matrix, cmap="magma", vmin=-1, vmax=1)
-            plt.colorbar(label="Class similarity")
-            plt.xticks(range(len(class_ids)), [self._label_name(int(c)) for c in class_ids], rotation=45, ha="right")
-            plt.yticks(range(len(class_ids)), [self._label_name(int(c)) for c in class_ids])
-            plt.title("Independent test — class similarity")
-            plt.tight_layout()
+            class_labels = [self._label_name(int(c)) for c in class_ids]
+            figure, axis = plt.subplots(
+                figsize=_class_aware_figure_size(
+                    class_labels,
+                    base_width=10.0,
+                    base_height=8.0,
+                )
+            )
+            axis.imshow(matrix, cmap="magma", vmin=-1, vmax=1)
+            figure.colorbar(axis.images[0], ax=axis, label="Class similarity")
+            axis.set_xticks(
+                range(len(class_ids)), class_labels, rotation=45, ha="right"
+            )
+            axis.set_yticks(range(len(class_ids)), class_labels)
+            axis.tick_params(
+                axis="both", labelsize=_class_aware_tick_font(len(class_ids))
+            )
+            axis.set_title("Independent test — class similarity")
+            figure.tight_layout(pad=1.2)
             if heat_path:
-                plt.savefig(heat_path, dpi=240, bbox_inches="tight")
-            plt.close()
+                figure.savefig(heat_path, dpi=240, bbox_inches="tight")
+            plt.close(figure)
 
     def generate_comprehensive_report(self, report_dir: str):
         report_path = Path(report_dir)
@@ -181,21 +251,64 @@ class EmbeddingAnalyzer:
             counts = [v["count"] for v in class_stats.values()]
             intra = [v["mean_intra_distance"] for v in class_stats.values()]
 
-            plt.figure(figsize=(12, 5))
-            plt.bar(labels, counts, color="#4cc9f0")
-            plt.xticks(rotation=45, ha="right")
-            plt.title("Independent test — images per class")
-            plt.tight_layout()
-            plt.savefig(report_path / "class_counts.png", dpi=240, bbox_inches="tight")
-            plt.close()
+            figure, axis = plt.subplots(
+                figsize=_class_bar_figure_size(
+                    len(labels),
+                    base_width=12.0,
+                    base_height=6.0,
+                )
+            )
+            count_bars = axis.barh(np.arange(len(labels)), counts, color="#4cc9f0")
+            axis.bar_label(
+                count_bars,
+                padding=3,
+                fontsize=max(5.0, min(9.0, 10.0 - max(0, len(labels) - 15) * 0.08)),
+            )
+            axis.set_yticks(np.arange(len(labels)), labels)
+            axis.set_yticklabels(labels)
+            axis.tick_params(
+                axis="y", labelsize=_class_aware_tick_font(len(labels))
+            )
+            axis.invert_yaxis()
+            axis.set_xlabel("Number of samples")
+            axis.set_title("Independent test — images per class")
+            axis.grid(axis="x", alpha=0.25)
+            figure.tight_layout(pad=1.2)
+            figure.savefig(
+                report_path / "class_counts.png", dpi=240, bbox_inches="tight"
+            )
+            plt.close(figure)
 
-            plt.figure(figsize=(12, 5))
-            plt.bar(labels, intra, color="#22c55e")
-            plt.xticks(rotation=45, ha="right")
-            plt.title("Independent test — mean intra-class distance")
-            plt.tight_layout()
-            plt.savefig(report_path / "class_intra_distance.png", dpi=240, bbox_inches="tight")
-            plt.close()
+            figure, axis = plt.subplots(
+                figsize=_class_bar_figure_size(
+                    len(labels),
+                    base_width=12.0,
+                    base_height=6.0,
+                )
+            )
+            intra_bars = axis.barh(np.arange(len(labels)), intra, color="#22c55e")
+            axis.bar_label(
+                intra_bars,
+                fmt="%.3f",
+                padding=3,
+                fontsize=max(5.0, min(9.0, 10.0 - max(0, len(labels) - 15) * 0.08)),
+            )
+            axis.set_yticks(np.arange(len(labels)), labels)
+            axis.set_yticklabels(labels)
+            axis.tick_params(
+                axis="y", labelsize=_class_aware_tick_font(len(labels))
+            )
+            axis.invert_yaxis()
+            axis.set_xlabel("Mean distance")
+            axis.set_title("Independent test — mean intra-class distance")
+            axis.grid(axis="x", alpha=0.25)
+            figure.tight_layout(pad=1.2)
+            figure.savefig(
+                report_path / "class_intra_distance.png",
+                dpi=240,
+                bbox_inches="tight",
+            )
+            plt.close(figure)
 
         if inter_distances:
             keys = list(inter_distances.keys())
@@ -210,15 +323,31 @@ class EmbeddingAnalyzer:
                         else:
                             key = (a, b) if (a, b) in inter_distances else (b, a)
                             matrix[i, j] = inter_distances.get(key, 0.0)
-                plt.figure(figsize=(10, 8))
-                plt.imshow(matrix, cmap="plasma")
-                plt.colorbar(label="Distance")
-                plt.xticks(range(len(class_ids)), [self._label_name(int(c)) for c in class_ids], rotation=45, ha="right")
-                plt.yticks(range(len(class_ids)), [self._label_name(int(c)) for c in class_ids])
-                plt.title("Independent test — inter-class distance")
-                plt.tight_layout()
-                plt.savefig(report_path / "inter_class_distance.png", dpi=240, bbox_inches="tight")
-                plt.close()
+                class_labels = [self._label_name(int(c)) for c in class_ids]
+                figure, axis = plt.subplots(
+                    figsize=_class_aware_figure_size(
+                        class_labels,
+                        base_width=10.0,
+                        base_height=8.0,
+                    )
+                )
+                axis.imshow(matrix, cmap="plasma")
+                figure.colorbar(axis.images[0], ax=axis, label="Distance")
+                axis.set_xticks(
+                    range(len(class_ids)), class_labels, rotation=45, ha="right"
+                )
+                axis.set_yticks(range(len(class_ids)), class_labels)
+                axis.tick_params(
+                    axis="both", labelsize=_class_aware_tick_font(len(class_ids))
+                )
+                axis.set_title("Independent test — inter-class distance")
+                figure.tight_layout(pad=1.2)
+                figure.savefig(
+                    report_path / "inter_class_distance.png",
+                    dpi=240,
+                    bbox_inches="tight",
+                )
+                plt.close(figure)
 
     def cleanup_root_duplicates(self, root_dir: str):
         root = Path(root_dir)

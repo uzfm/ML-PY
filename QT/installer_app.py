@@ -38,7 +38,7 @@ class InstallerSignals(QtCore.QObject):
 class InstallerWindow(QtWidgets.QWidget):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("ML MicrOptik Setup")
+        self.setWindowTitle("ML MicrOptik Installer")
         self.setWindowIcon(QtGui.QIcon(str(APP_ICON if APP_ICON.exists() else "")))
         self.resize(720, 520)
         self.setMinimumSize(620, 440)
@@ -62,7 +62,7 @@ class InstallerWindow(QtWidgets.QWidget):
         )
 
         layout = QtWidgets.QVBoxLayout(self)
-        title = QtWidgets.QLabel("ML MicrOptik Setup")
+        title = QtWidgets.QLabel("ML MicrOptik Installer")
         title.setStyleSheet("font-size:20px;font-weight:bold;")
         subtitle = QtWidgets.QLabel("Choose an action for ML MicrOptik:")
         subtitle.setStyleSheet("font-size:11px;margin-bottom:8px;")
@@ -195,9 +195,11 @@ class InstallerWindow(QtWidgets.QWidget):
         self._check_cancelled()
         shortcuts = [
             DESKTOP_DIR / "ML MicrOptik.lnk",
+            DESKTOP_DIR / "ML MicrOptik Installer.lnk",
             DESKTOP_DIR / "ML MicrOptik Setup.lnk",
             DESKTOP_DIR / "Uninstall ML MicrOptik.lnk",
             START_MENU_DIR / "ML MicrOptik.lnk",
+            START_MENU_DIR / "ML MicrOptik Installer.lnk",
             START_MENU_DIR / "ML MicrOptik Setup.lnk",
             START_MENU_DIR / "Uninstall ML MicrOptik.lnk",
         ]
@@ -214,7 +216,12 @@ class InstallerWindow(QtWidgets.QWidget):
         self.signals.completed.emit("Uninstall completed.")
 
     def _collect_install_files(self) -> list[tuple[Path, Path]]:
-        excluded = {"ml_microptik_setup.exe.manifest", "ml_microptik_setup.pkg"}
+        excluded = {
+            "ml_microptik_installer.exe.manifest",
+            "ml_microptik_installer.pkg",
+            "ml_microptik_setup.exe.manifest",
+            "ml_microptik_setup.pkg",
+        }
         files = [
             (source, source.relative_to(APP_DIR))
             for source in APP_DIR.rglob("*")
@@ -311,9 +318,11 @@ class InstallerWindow(QtWidgets.QWidget):
             "set \"START_MENU=%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\ML MicrOptik\"\n"
             "if exist \"%INSTALL_DIR%\" rmdir /s /q \"%INSTALL_DIR%\"\n"
             "if exist \"%DESKTOP%\\ML MicrOptik.lnk\" del /f /q \"%DESKTOP%\\ML MicrOptik.lnk\"\n"
+            "if exist \"%DESKTOP%\\ML MicrOptik Installer.lnk\" del /f /q \"%DESKTOP%\\ML MicrOptik Installer.lnk\"\n"
             "if exist \"%DESKTOP%\\ML MicrOptik Setup.lnk\" del /f /q \"%DESKTOP%\\ML MicrOptik Setup.lnk\"\n"
             "if exist \"%DESKTOP%\\Uninstall ML MicrOptik.lnk\" del /f /q \"%DESKTOP%\\Uninstall ML MicrOptik.lnk\"\n"
             "if exist \"%START_MENU%\\ML MicrOptik.lnk\" del /f /q \"%START_MENU%\\ML MicrOptik.lnk\"\n"
+            "if exist \"%START_MENU%\\ML MicrOptik Installer.lnk\" del /f /q \"%START_MENU%\\ML MicrOptik Installer.lnk\"\n"
             "if exist \"%START_MENU%\\ML MicrOptik Setup.lnk\" del /f /q \"%START_MENU%\\ML MicrOptik Setup.lnk\"\n"
             "if exist \"%START_MENU%\\Uninstall ML MicrOptik.lnk\" del /f /q \"%START_MENU%\\Uninstall ML MicrOptik.lnk\"\n"
             "if exist \"%START_MENU%\" rmdir /s /q \"%START_MENU%\"\n"
@@ -324,18 +333,23 @@ class InstallerWindow(QtWidgets.QWidget):
 
     def _create_shortcuts_for_app(self) -> None:
         app_exe = INSTALL_DIR / "ML_MicrOptik.exe"
-        setup_exe = INSTALL_DIR / "ML_MicrOptik_Setup.exe"
+        installer_exe = INSTALL_DIR / "ML_MicrOptik_Installer.exe"
         if not app_exe.exists():
             app_exe = APP_DIR / "ML_MicrOptik.exe"
-        if not setup_exe.exists():
-            setup_exe = APP_DIR / "ML_MicrOptik_Setup.exe"
+        if not installer_exe.exists():
+            installer_exe = APP_DIR / "ML_MicrOptik_Installer.exe"
+        for obsolete in (
+            DESKTOP_DIR / "ML MicrOptik Setup.lnk",
+            DESKTOP_DIR / "Uninstall ML MicrOptik.lnk",
+            START_MENU_DIR / "ML MicrOptik Setup.lnk",
+            START_MENU_DIR / "Uninstall ML MicrOptik.lnk",
+        ):
+            obsolete.unlink(missing_ok=True)
         self._create_shortcut(DESKTOP_DIR / "ML MicrOptik.lnk", app_exe, "ML MicrOptik", app_exe)
-        self._create_shortcut(DESKTOP_DIR / "ML MicrOptik Setup.lnk", setup_exe, "ML MicrOptik Setup", app_exe)
-        self._create_shortcut(DESKTOP_DIR / "Uninstall ML MicrOptik.lnk", INSTALL_DIR / "UNINSTALL_ML_MICROPTIK.cmd", "Uninstall ML MicrOptik", app_exe)
+        self._create_shortcut(DESKTOP_DIR / "ML MicrOptik Installer.lnk", installer_exe, "ML MicrOptik Installer", app_exe)
         START_MENU_DIR.mkdir(parents=True, exist_ok=True)
         self._create_shortcut(START_MENU_DIR / "ML MicrOptik.lnk", app_exe, "ML MicrOptik", app_exe)
-        self._create_shortcut(START_MENU_DIR / "ML MicrOptik Setup.lnk", setup_exe, "ML MicrOptik Setup", app_exe)
-        self._create_shortcut(START_MENU_DIR / "Uninstall ML MicrOptik.lnk", INSTALL_DIR / "UNINSTALL_ML_MICROPTIK.cmd", "Uninstall ML MicrOptik", app_exe)
+        self._create_shortcut(START_MENU_DIR / "ML MicrOptik Installer.lnk", installer_exe, "ML MicrOptik Installer", app_exe)
 
     def _create_shortcut(self, path: Path, target: Path, description: str, icon_path: Path) -> None:
         self._check_cancelled()
