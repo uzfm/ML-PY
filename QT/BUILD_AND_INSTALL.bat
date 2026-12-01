@@ -3,6 +3,20 @@ setlocal
 cd /d "%~dp0"
 title ML MicrOptik - Build and Install
 
+where python >nul 2>&1
+if errorlevel 1 (
+  echo.
+  echo This file is for the developer PC and requires Python.
+  echo.
+  echo Do not run BUILD_AND_INSTALL.bat on a clean user PC.
+  echo Run this file instead:
+  echo   dist\ML_MicrOptik\INSTALL_ON_THIS_PC.cmd
+  echo.
+  echo It installs the ready-to-use program without Python.
+  pause
+  exit /b 2
+)
+
 python -m pip install -r requirements.txt pyinstaller
 if errorlevel 1 goto :error
 
