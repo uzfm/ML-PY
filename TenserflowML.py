@@ -91,8 +91,29 @@ class Config:
         self.Colour = str(dictionary.get('Colour', 'RGB'))
         self.ImgDim = self._safe_int(dictionary.get('ImgDim', '100'))
         self.ValidSplit = self._safe_float(dictionary.get('ValidSplit', '0.1'))
-        self.TestSplit = self._safe_float(dictionary.get('TestSplit', '0.1'))
-        self.SplitMode = str(dictionary.get('SplitMode', 'group')).strip().lower()
+        # Validation and test use the same percentage by design. Keep accepting
+        # the legacy TestSplit key, but never allow it to drift from ValidSplit.
+        self.TestSplit = self.ValidSplit
+        self.SplitMode = str(
+            dictionary.get('SplitMode', 'stratified_random')
+        ).strip().lower()
+        self.UseValidationPath = self._safe_bool(
+            dictionary.get('UseValidationPath', False)
+        )
+        self.ValidationPath = str(dictionary.get('ValidationPath', '')).strip()
+        self.UseTestPath = self._safe_bool(
+            dictionary.get('UseTestPath', False)
+        )
+        self.TestPath = str(dictionary.get('TestPath', '')).strip()
+        self.UseSharedValidationTestPath = self._safe_bool(
+            dictionary.get('UseSharedValidationTestPath', False)
+        )
+        if self.UseSharedValidationTestPath:
+            self.UseValidationPath = True
+            self.UseTestPath = True
+            shared_path = self.ValidationPath or self.TestPath
+            self.ValidationPath = shared_path
+            self.TestPath = shared_path
         self.GroupSource = str(dictionary.get('GroupSource', 'parent_folder')).strip().lower()
         self.GroupRegex = str(
             dictionary.get(
@@ -201,8 +222,19 @@ class Config:
             errors.append("TestSplit must be between 0 and 1.")
         if self.ValidSplit + self.TestSplit >= 1:
             errors.append("ValidSplit + TestSplit must be less than 1.")
-        if self.SplitMode not in {"group", "stratified_random"}:
-            errors.append("SplitMode must be group or stratified_random.")
+        if self.SplitMode not in {"group", "stratified_random", "external_paths"}:
+            errors.append(
+                "SplitMode must be stratified_random or external_paths."
+            )
+        if self.SplitMode == "external_paths":
+            if self.UseValidationPath and not self.ValidationPath:
+                errors.append(
+                    "ValidationPath is required when UseValidationPath is enabled."
+                )
+            if self.UseTestPath and not self.TestPath:
+                errors.append(
+                    "TestPath is required when UseTestPath is enabled."
+                )
         if self.GroupSource not in {"parent_folder", "filename_regex"}:
             errors.append("GroupSource must be parent_folder or filename_regex.")
         if self.SplitMode == "group" and self.GroupSource == "filename_regex":

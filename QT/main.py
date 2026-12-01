@@ -55,6 +55,7 @@ from PyQt6.QtGui import (
 from PyQt6.QtWidgets import (
     QApplication,
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QDialog,
     QFileDialog,
@@ -188,9 +189,14 @@ FIELD_SPECS = [
     ("Epochs", "Epochs", "text", None),
     ("BatchSize", "BatchSize", "combo", BATCH_SIZE_OPTIONS),
     ("ImgDim", "ImgDim", "combo", IMAGE_DIMENSION_OPTIONS),
-    ("SplitMode", "Split Mode", "combo", ["group", "stratified_random"]),
-    ("ValidSplit", "ValidSplit", "text", None),
-    ("TestSplit", "TestSplit", "text", None),
+    (
+        "SplitMode",
+        "Split Mode",
+        "combo",
+        ["stratified_random", "external_paths"],
+    ),
+    ("ValidSplit", "Validation/Test split", "text", None),
+    ("TestSplit", "TestSplit (automatic)", "text", None),
     ("Colour", "Colour", "combo", ["RGB", "GRAY"]),
     (
         "ChooseModeMl",
@@ -214,8 +220,8 @@ INTEGER_FIELDS = {
     "Epochs", "BatchSize", "ImgDim",
 }
 FLOAT_FIELD_RANGES = {
-    "ValidSplit": (0.000001, 0.799999),
-    "TestSplit": (0.000001, 0.799999),
+    "ValidSplit": (0.000001, 0.499999),
+    "TestSplit": (0.000001, 0.499999),
 }
 ROLE_PATH = int(Qt.ItemDataRole.UserRole)
 ROLE_KIND = ROLE_PATH + 1
@@ -673,9 +679,65 @@ class TrainerWindow(QMainWindow):
                     form.addRow(label, row)
                 else:
                     form.addRow(label, field)
+            if title == "Data Split":
+                self.use_validation_path = QCheckBox(
+                    "Use external validation dataset"
+                )
+                self.validation_path_edit = QLineEdit()
+                self.validation_path_edit.setPlaceholderText(
+                    "Validation folder or folder containing SAMPLES"
+                )
+                self.validation_path_button = button(
+                    "Browse", self.browse_validation_path
+                )
+                validation_row = QHBoxLayout()
+                validation_row.addWidget(self.validation_path_edit, 1)
+                validation_row.addWidget(self.validation_path_button)
+                form.addRow(self.use_validation_path, validation_row)
+
+                self.use_test_path = QCheckBox("Use external test dataset")
+                self.test_path_edit = QLineEdit()
+                self.test_path_edit.setPlaceholderText(
+                    "Test folder or folder containing SAMPLES"
+                )
+                self.test_path_button = button(
+                    "Browse", self.browse_test_path
+                )
+                test_row = QHBoxLayout()
+                test_row.addWidget(self.test_path_edit, 1)
+                test_row.addWidget(self.test_path_button)
+                form.addRow(self.use_test_path, test_row)
+
+                self.use_shared_validation_test_path = QCheckBox(
+                    "Use one path for validation and test (split 50/50)"
+                )
+                form.addRow(self.use_shared_validation_test_path)
             grid.addWidget(group, index // 2, index % 2)
         self.fields["TrainingMode"].currentTextChanged.connect(self.apply_preset)
+        self.fields["SplitMode"].currentTextChanged.connect(
+            self.update_external_split_controls
+        )
+        self.fields["ValidSplit"].textChanged.connect(
+            self.sync_test_split
+        )
+        self.use_validation_path.toggled.connect(
+            self.update_external_split_controls
+        )
+        self.use_test_path.toggled.connect(
+            self.update_external_split_controls
+        )
+        self.use_shared_validation_test_path.toggled.connect(
+            self.update_external_split_controls
+        )
+        self.validation_path_edit.textChanged.connect(
+            self.sync_shared_external_path
+        )
+        self.fields["TestSplit"].setReadOnly(True)
+        self.fields["TestSplit"].setToolTip(
+            "Automatically kept equal to Validation/Test split."
+        )
         self.set_training_unlocked(False)
+        self.update_external_split_controls()
         outer.addLayout(grid)
         outer.addStretch(1)
         return scroll_page(page)
@@ -1067,7 +1129,62 @@ class TrainerWindow(QMainWindow):
             widget.setText(text)
 
     def collect_settings(self) -> dict:
-        return {key: self.widget_value(key) for key, *_ in FIELD_SPECS}
+        self.sync_test_split(self.fields["ValidSplit"].text())
+        settings = {key: self.widget_value(key) for key, *_ in FIELD_SPECS}
+        settings.update({
+            "UseValidationPath": self.use_validation_path.isChecked(),
+            "ValidationPath": self.validation_path_edit.text().strip(),
+            "UseTestPath": self.use_test_path.isChecked(),
+            "TestPath": self.test_path_edit.text().strip(),
+            "UseSharedValidationTestPath": (
+                self.use_shared_validation_test_path.isChecked()
+            ),
+        })
+        return settings
+
+    def sync_test_split(self, value: str) -> None:
+        self.fields["TestSplit"].setText(str(value))
+
+    def sync_shared_external_path(self, value: str) -> None:
+        if self.use_shared_validation_test_path.isChecked():
+            self.test_path_edit.setText(value)
+
+    def update_external_split_controls(self, *_args) -> None:
+        external_mode = self.fields["SplitMode"].currentText() == "external_paths"
+        shared = external_mode and self.use_shared_validation_test_path.isChecked()
+        self.use_shared_validation_test_path.setEnabled(external_mode)
+        self.use_validation_path.setEnabled(external_mode and not shared)
+        self.use_test_path.setEnabled(external_mode and not shared)
+        if shared:
+            self.use_validation_path.setChecked(True)
+            self.use_test_path.setChecked(True)
+            self.test_path_edit.setText(self.validation_path_edit.text())
+        validation_enabled = external_mode and (
+            shared or self.use_validation_path.isChecked()
+        )
+        test_enabled = external_mode and not shared and self.use_test_path.isChecked()
+        self.validation_path_edit.setEnabled(validation_enabled)
+        self.validation_path_button.setEnabled(validation_enabled)
+        self.test_path_edit.setEnabled(test_enabled)
+        self.test_path_button.setEnabled(test_enabled)
+
+    def browse_validation_path(self) -> None:
+        selected = QFileDialog.getExistingDirectory(
+            self,
+            "Select validation dataset",
+            self.validation_path_edit.text() or self.dataset.text() or str(ROOT),
+        )
+        if selected:
+            self.validation_path_edit.setText(selected)
+
+    def browse_test_path(self) -> None:
+        selected = QFileDialog.getExistingDirectory(
+            self,
+            "Select test dataset",
+            self.test_path_edit.text() or self.dataset.text() or str(ROOT),
+        )
+        if selected:
+            self.test_path_edit.setText(selected)
 
     def collect_scenario_settings(self) -> dict:
         return {
@@ -1123,6 +1240,7 @@ class TrainerWindow(QMainWindow):
         self.move_approved_predictions_button.setEnabled(
             unlocked and not backend_busy and self.analysis_preview_ready
         )
+        self.update_external_split_controls()
         self.scenario_start_button.setEnabled(
             not backend_busy and not self.scenario_active
         )
@@ -1244,15 +1362,31 @@ class TrainerWindow(QMainWindow):
         for key, widget in scenario_widgets.items():
             if key in values:
                 widget.setValue(int(values.pop(key)))
+        use_validation_path = bool(values.pop("UseValidationPath", False))
+        validation_path = str(values.pop("ValidationPath", "") or "")
+        use_test_path = bool(values.pop("UseTestPath", False))
+        test_path = str(values.pop("TestPath", "") or "")
+        use_shared_path = bool(
+            values.pop("UseSharedValidationTestPath", False)
+        )
+        if str(values.get("SplitMode", "")).strip().lower() == "group":
+            values["SplitMode"] = "stratified_random"
         defaults = {
             "TrainingMode": "normal", "Epochs": 20, "BatchSize": 250, "ImgDim": 100,
-            "SplitMode": "group", "ValidSplit": "0.1", "TestSplit": "0.1",
+            "SplitMode": "stratified_random", "ValidSplit": "0.1", "TestSplit": "0.1",
             "Colour": "RGB", "ChooseModeMl": "BalancedCNN",
             "Initialization": "From Scratch",
         }
         defaults.update(values)
         for key, value in defaults.items():
             self.set_widget_value(key, value)
+        self.validation_path_edit.setText(validation_path)
+        self.test_path_edit.setText(test_path)
+        self.use_validation_path.setChecked(use_validation_path)
+        self.use_test_path.setChecked(use_test_path)
+        self.use_shared_validation_test_path.setChecked(use_shared_path)
+        self.sync_test_split(self.fields["ValidSplit"].text())
+        self.update_external_split_controls()
 
     def browse_dataset(self) -> None:
         selected = QFileDialog.getExistingDirectory(

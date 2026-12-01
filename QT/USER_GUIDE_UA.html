@@ -123,8 +123,8 @@
           <li>Відкрийте <b>Training</b>, введіть пароль доступу і натисніть <b>Unlock</b>, якщо треба змінити захищені поля.</li>
           <li>Для першої перевірки використайте: <code>normal</code>, <code>BalancedCNN</code>,
             <code>Epochs=20</code>, <code>BatchSize=250</code>, <code>ImgDim=100</code>,
-            <code>RGB</code>, <code>Group</code> за наявності пов’язаних кадрів,
-            <code>ValidSplit=0.1</code>, <code>TestSplit=0.1</code>.</li>
+            <code>RGB</code>, <code>stratified_random</code>,
+            <code>Validation/Test split=0.1</code>. TestSplit встановлюється автоматично.</li>
           <li>Натисніть <b>Save</b>, потім <b>Start Trainer</b>.</li>
           <li>Після завершення відкрийте <b>Charts</b>, <b>Analysis Reports</b> і
             <b>Analysis</b>. Оцінюйте не тільки загальну accuracy, а й recall кожного класу.</li>
@@ -464,9 +464,9 @@
             <tr><td>Colour</td><td>Канали входу.</td><td><b>RGB</b></td><td>GRAY, якщо колір не несе корисної ознаки, а важливі форма/текстура.</td></tr>
             <tr><td>ChooseModeMl</td><td>Вибір architecture/model family.</td><td><b>BalancedCNN</b></td><td>Порівнюйте одну архітектуру за раз при однаковому dataset/split/seed.</td></tr>
             <tr><td>ModelBEANS weights file</td><td>Одноразове джерело старих ваг.</td><td>Порожнє для нового run</td><td>Browse H5 тільки для імпорту сумісного legacy файлу ModelBEANS.</td></tr>
-            <tr><td>Split Mode</td><td>Правило поділу samples між train/validation/test.</td><td><b>group</b>, якщо є пов’язані кадри</td><td>stratified_random тільки для незалежних фізичних об’єктів.</td></tr>
-            <tr><td>ValidSplit</td><td>Частка validation, яка не навчає ваги.</td><td><b>0.1</b></td><td>0.1–0.2; разом із TestSplit має бути менше 1.</td></tr>
-            <tr><td>TestSplit</td><td>Частка незалежного фінального test.</td><td><b>0.1</b></td><td>Залишайте недоторканим для фінальної оцінки.</td></tr>
+            <tr><td>Split Mode</td><td>Вибирає стандартний поділ основного SAMPLES або зовнішні validation/test шляхи.</td><td><b>stratified_random</b></td><td>external_paths використовуйте для окремо зібраних контрольних даних.</td></tr>
+            <tr><td>Validation/Test split</td><td>Однакова частка внутрішніх validation і test.</td><td><b>0.1</b></td><td>TestSplit автоматично повторює це значення; максимум менше 0.5.</td></tr>
+            <tr><td>External validation/test</td><td>Кожен шлях використовується лише з активним чекбоксом.</td><td>Вимкнено</td><td>Класи мають точно збігатися з основним SAMPLES.</td></tr>
           </tbody>
         </table>
       </section>
@@ -525,23 +525,24 @@
             <tr><td>Test</td><td>Незалежна оцінка після завершення навчання.</td><td>Не підбирати під нього налаштування багато разів.</td></tr>
           </tbody>
         </table>
-        <p>При ValidSplit 0.1 і TestSplit 0.1 орієнтовно 80% зразків іде в train,
+        <p>При Validation/Test split 0.1 орієнтовно 80% зразків іде в train,
           10% у validation і 10% у test. Реальні кількості залежать від округлення
-          та group-цілісності.</p>
+          та кількості зразків кожного класу.</p>
 
         <h3>11.5. Split Mode</h3>
         <table>
           <thead><tr><th>Метод</th><th>Як ділить</th><th>Правильне застосування</th></tr></thead>
           <tbody>
-            <tr><td>group</td><td>Усі файли одного group ID залишаються в одному split.</td><td>Повторні кадри, crop/view одного об’єкта, capture series, production batch.</td></tr>
-            <tr><td>stratified_random</td><td>Випадково ділить окремі files, приблизно зберігаючи частку класів.</td><td>Тільки коли кожен файл — незалежний фізичний об’єкт.</td></tr>
+            <tr><td>stratified_random</td><td>Випадково ділить основний SAMPLES на train/validation/test зі збереженням класів.</td><td>Стандартний режим без зовнішніх каталогів.</td></tr>
+            <tr><td>external_paths</td><td>Активує чекбокси та шляхи зовнішніх validation/test наборів.</td><td>Незалежні контрольні дані, яких немає в основному SAMPLES.</td></tr>
           </tbody>
         </table>
-        <p>Видимий UI використовує <code>group</code> з parent folder. У плоскому класі
-          кожен окремий файл стає внутрішньою group. Якщо пов’язані кадри мають різні
-          плоскі імена і жодного спільного ID, програма не може вгадати їхній зв’язок.</p>
-        <div class="warning">Stratified random для кадрів однієї гранули може дати штучно
-          високу validation/test. Це називається leakage і робить цифри ненадійними.</div>
+        <p>У <code>external_paths</code> кожен шлях працює лише з активним чекбоксом.
+          Якщо активні обидва різні шляхи, всі зразки основного SAMPLES ідуть у train.
+          Якщо шлях один для validation і test або обидва шляхи однакові, зовнішні
+          дані випадково діляться навпіл 50/50.</p>
+        <div class="warning">Не вибирайте основний SAMPLES як зовнішній validation/test:
+          програма блокує це, бо однакові картинки у train і перевірці створюють leakage.</div>
 
         <h3>11.6. Class weights, callbacks та regularization</h3>
         <table class="small-table">
@@ -559,7 +560,7 @@
       <section id="workflow">
         <h2>12. Рекомендований правильний робочий процес</h2>
         <div class="columns">
-          <div class="card"><h4>Сценарій A — новий dataset</h4><ol><li>Створіть класи і розкладіть зображення.</li><li>Перевірте випадкові samples у Analysis.</li><li>Виберіть Group, якщо є batch/frame зв’язки.</li><li>Normal + BalancedCNN + 20 Epochs.</li><li>Перевірте reports і додайте дані для слабких класів.</li></ol></div>
+          <div class="card"><h4>Сценарій A — новий dataset</h4><ol><li>Створіть класи і розкладіть зображення.</li><li>Перевірте випадкові samples у Analysis.</li><li>Залиште stratified_random або підключіть окремі external validation/test.</li><li>Normal + BalancedCNN + 20 Epochs.</li><li>Перевірте reports і додайте дані для слабких класів.</li></ol></div>
           <div class="card"><h4>Сценарій B — виправлення labels</h4><ol><li>Load from Folders.</li><li>Перегляньте мозаїку.</li><li>Виберіть лише підтверджені помилки.</li><li>Move to Class.</li><li>Refresh і повторіть аудит.</li></ol></div>
           <div class="card"><h4>Сценарій C — перевірка моделі</h4><ol><li>Run Model Analysis для однієї папки.</li><li>Перегляньте low-confidence.</li><li>Зіставте prediction з реальним label.</li><li>Порівняйте з Analysis Reports.</li><li>Не називайте test результатом prediction однієї папки.</li></ol></div>
           <div class="card"><h4>Сценарій D — виробниче сортування</h4><ol><li>Source = нові картинки.</li><li>Output = окрема папка.</li><li>Sort.</li><li>Refresh.</li><li>Open Output Folder і зробіть ручну вибірку контролю.</li></ol></div>
@@ -576,10 +577,10 @@
           <thead><tr><th>Симптом</th><th>Ймовірна причина</th><th>Дії</th></tr></thead>
           <tbody>
             <tr><td>Training не запускається</td><td>Немає model folder, SAMPLES, Labels.txt або двох непорожніх класів.</td><td>Перевірити шлях, структуру, Console і кількість класів.</td></tr>
-            <tr><td>ValidSplit + TestSplit error</td><td>Сума має бути меншою за 1.</td><td>Почати з 0.1 і 0.1; для маленького dataset додати samples.</td></tr>
-            <tr><td>Group split error</td><td>У класі менше трьох незалежних groups.</td><td>Додати batch/group, а не просто копії однієї картинки.</td></tr>
+            <tr><td>Validation/Test split error</td><td>Однакові validation і test частки разом мають бути менше 1.</td><td>Почати з 0.1; TestSplit зміниться автоматично.</td></tr>
+            <tr><td>External path error</td><td>Шлях порожній, збігається з train або має інші класи.</td><td>Вибрати окремий каталог із точно такими самими назвами класів.</td></tr>
             <tr><td>GPU memory error</td><td>Великий BatchSize або ImgDim.</td><td>Зменшити BatchSize на один крок, мінімум до 250; зменшити ImgDim; натиснути Release Model.</td></tr>
-            <tr><td>Train росте, val_loss росте</td><td>Перенавчання, дублікати або leakage.</td><td>Перевірити Group, labels і різноманітність; не просто збільшувати Epochs.</td></tr>
+            <tr><td>Train росте, val_loss росте</td><td>Перенавчання, дублікати або leakage.</td><td>Перевірити labels, зовнішні набори й різноманітність; не просто збільшувати Epochs.</td></tr>
             <tr><td>Validation висока, test слабкий</td><td>Test має інший distribution або validation стала ціллю підбору.</td><td>Зібрати новий незалежний test і перевірити походження кадрів.</td></tr>
             <tr><td>Analysis: model not found</td><td>У вибраній model folder немає сумісного Keras artifact.</td><td>Навчити потрібну архітектуру або вибрати правильний model folder.</td></tr>
             <tr><td>Analysis: Labels.txt not found</td><td>Модель не має списку назв класів.</td><td>Перевірити, що Labels.txt лежить у корені model folder.</td></tr>
@@ -603,7 +604,7 @@
         <table>
           <thead><tr><th>Файл/папка</th><th>Чому важливо зберегти</th></tr></thead>
           <tbody>
-            <tr><td><code>split_manifest.json</code></td><td>Показує, який конкретний файл і group потрапили в train/validation/test.</td></tr>
+            <tr><td><code>split_manifest.json</code></td><td>Показує source, файл і призначений train/validation/test, включно із зовнішніми шляхами.</td></tr>
             <tr><td><code>classification_report.json</code></td><td>Містить незалежні test accuracy/balanced accuracy та інші підсумки.</td></tr>
             <tr><td><code>feature_analysis/embedding_metrics.json</code></td><td>Підтримує оцінку separation та Model Quality.</td></tr>
             <tr><td><code>model.onnx</code></td><td>Єдиний стабільний runtime artifact; Export Selected to ONNX його замінює.</td></tr>

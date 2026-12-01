@@ -131,9 +131,8 @@
               <tr><td>ImgDim</td><td><b>100</b></td><td>32, 64, 100, 160, 200, 256</td><td>Select the exact image side from the fixed list; larger values require more GPU memory</td></tr>
               <tr><td>Colour</td><td><b>RGB</b></td><td>RGB / GRAY</td><td>Change only after comparing a complete run</td></tr>
               <tr><td>Architecture</td><td><b>BalancedCNN</b></td><td>Fast / Balanced / Complex / MobileNetV4 / ConvNeXt-Atto / EfficientNet-B0 / ResNet18</td><td>Change one architecture per controlled run</td></tr>
-              <tr><td>SplitMode</td><td><b>Group</b> when relationships are known</td><td>Group / Stratified random</td><td>Not a numeric tuning value; choose from data origin</td></tr>
-              <tr><td>ValidSplit</td><td><b>0.10</b></td><td>0.10–0.20</td><td>0.05</td></tr>
-              <tr><td>TestSplit</td><td><b>0.10</b></td><td>0.10–0.20</td><td>0.05</td></tr>
+              <tr><td>SplitMode</td><td><b>Stratified random</b></td><td>Stratified random / External paths</td><td>Use external paths for separately collected control data</td></tr>
+              <tr><td>Validation/Test split</td><td><b>0.10</b></td><td>0.05–0.20</td><td>TestSplit follows this value automatically</td></tr>
             </tbody>
           </table>
           <div class="warning"><b>Do not optimize all values at once.</b> If
@@ -195,7 +194,7 @@
         </section>
 
         <section id="en-data">
-          <h2>4. Why both ValidSplit and TestSplit?</h2>
+          <h2>4. Why both Validation and Test?</h2>
           <p>The dataset is divided into three non-overlapping parts:</p>
           <table>
             <thead><tr><th>Part</th><th>Purpose</th><th>May change model weights?</th></tr></thead>
@@ -205,48 +204,43 @@
               <tr><td><b>Test</b></td><td>One independent final examination after training.</td><td>No, and it must not select the best epoch</td></tr>
             </tbody>
           </table>
-          <p>With <code>ValidSplit=0.1</code> and <code>TestSplit=0.1</code>,
+          <p>With <code>Validation/Test split=0.1</code>,
             approximately 80% is train, 10% validation, and 10% test. For 1,000
             images this is roughly 800 / 100 / 100.</p>
           <div class="warning">If test data is repeatedly used to tune settings,
             it stops being an independent test and becomes another validation set.</div>
           <h3>Recommended values</h3>
           <ul>
-            <li>Normal dataset: ValidSplit 0.1, TestSplit 0.1.</li>
-            <li>Large dataset: 0.1 and 0.1 are usually sufficient.</li>
+            <li>Normal dataset: Validation/Test split 0.1.</li>
+            <li>Large dataset: 0.1 for each part is usually sufficient.</li>
             <li>Small dataset: add data rather than reducing validation/test to almost zero.</li>
-            <li><code>ValidSplit + TestSplit</code> must be below 1.</li>
+            <li>TestSplit follows validation automatically; the selected value must be below 0.5.</li>
           </ul>
         </section>
 
         <section id="en-split">
           <h2>5. What Split Mode does</h2>
-          <h3>Group — recommended when related images exist</h3>
-          <p>All files with the same group ID go entirely to train, validation,
-            or test. A group can represent one physical granule, one capture
-            sequence, one production batch, or one sample source.</p>
-          <p>This prevents almost identical frames of the same object appearing
-            in both train and validation/test and creating unrealistically high quality.</p>
-          <div class="note"><b>No rename is required to run:</b> a flat dataset is
-            accepted and each existing file becomes an in-memory group. However,
-            if several flat files are frames of the same physical object and have
-            no detectable relationship, the program cannot know they belong together.
-            True group protection then requires a shared folder, series ID, batch ID,
-            or another source of grouping information.</div>
-          <h3>Stratified random — independent-image compatibility mode</h3>
+          <h3>Stratified random — standard mode</h3>
           <p>Images are shuffled randomly while preserving approximately the same
             class proportions in train, validation, and test. Use it when every file
             is genuinely an independent object.</p>
-          <div class="warning">Do not use stratified random for repeated frames,
-            augmented copies, crops of the same image, or multiple views of the same
-            granule. Such files can leak into different splits.</div>
+          <h3>External paths — separate control datasets</h3>
+          <p>Enable validation and/or test with their checkboxes. Disabled paths are
+            visible but ignored. When both external paths are enabled, all main
+            SAMPLES images are used for training. If only one path is enabled, the
+            other holdout is created from main SAMPLES.</p>
+          <p>Use one path for validation and test splits that external dataset 50/50.
+            Entering the same path in both fields has the same result. Every external
+            dataset must contain exactly the same class folders as main SAMPLES.</p>
+          <div class="warning">Never reuse main SAMPLES as an external path. The
+            application rejects it because identical train and control images would leak.</div>
           <table>
             <thead><tr><th>Dataset</th><th>Recommended mode</th></tr></thead>
             <tbody>
-              <tr><td>One independent photo per physical granule</td><td>Stratified random or Group</td></tr>
-              <tr><td>Several frames/crops/views of one granule</td><td>Group</td></tr>
-              <tr><td>Images collected by production batch</td><td>Group by batch; the strongest real-world check</td></tr>
-              <tr><td>Old flat dataset with unknown relationships</td><td>Group runs, but leakage protection is limited; audit the data first</td></tr>
+              <tr><td>One main dataset only</td><td>Stratified random</td></tr>
+              <tr><td>Separate validation and test collections</td><td>External paths with two enabled paths</td></tr>
+              <tr><td>One external control collection</td><td>Use one path; automatic 50/50 split</td></tr>
+              <tr><td>Only external test is available</td><td>Enable test only; validation comes from main SAMPLES</td></tr>
             </tbody>
           </table>
         </section>
@@ -260,8 +254,8 @@
             <li><b>ImgDim:</b> square input size. Larger preserves details but costs time and memory.</li>
             <li><b>Colour:</b> RGB when colour matters; GRAY when only form/texture matters.</li>
             <li><b>ChooseModeMl:</b> selects a custom compact CNN or one of four standard architectures: MobileNetV4, ConvNeXt-Atto, EfficientNet-B0, and ResNet18.</li>
-            <li><b>ValidSplit/TestSplit:</b> validation and independent final-test fractions.</li>
-            <li><b>SplitMode:</b> chooses whether related samples must remain together.</li>
+            <li><b>Validation/Test split:</b> one percentage; TestSplit follows it automatically.</li>
+            <li><b>SplitMode:</b> chooses standard random splitting or external control paths.</li>
           </ul>
           <h3>How to choose architecture</h3>
           <table>
@@ -362,7 +356,7 @@
           <h2>9. Recommended workflow</h2>
           <ol>
             <li>Remove corrupt images and verify every class label.</li>
-            <li>Decide whether related frames exist; choose Group if they do.</li>
+            <li>Decide whether separate control data exists; choose External paths when it does.</li>
             <li>Start with Normal, BalancedCNN, BatchSize 250, and splits 0.1 / 0.1.</li>
             <li>Run training and inspect Model Quality, confusion matrix, per-class recall, and Charts.</li>
             <li>If one class is poor, add representative real examples of that class.</li>
@@ -385,8 +379,8 @@
           <ul>
             <li>Confirm that <code>SAMPLES</code> contains at least two non-empty class folders.</li>
             <li>Confirm that every class has enough samples for the requested split.</li>
-            <li>Check that ValidSplit + TestSplit is below 1.</li>
-            <li>For Group mode, verify that enough independent groups exist in every class.</li>
+            <li>Check that Validation/Test split is below 0.5.</li>
+            <li>For external paths, verify that enabled folders exist and match all training classes.</li>
           </ul>
           <h3>Out of GPU memory</h3>
           <ol>
@@ -431,9 +425,8 @@
               <tr><td>ImgDim</td><td><b>100</b></td><td>32, 64, 100, 160, 200, 256</td><td>Виберіть точну сторону зображення з фіксованого списку; більші значення потребують більше GPU-пам’яті</td></tr>
               <tr><td>Colour</td><td><b>RGB</b></td><td>RGB / GRAY</td><td>Змінювати лише з порівнянням повного навчання</td></tr>
               <tr><td>Архітектура</td><td><b>BalancedCNN</b></td><td>Fast / Balanced / Complex / MobileNetV4 / ConvNeXt-Atto / EfficientNet-B0 / ResNet18</td><td>Одна архітектура за контрольний запуск</td></tr>
-              <tr><td>SplitMode</td><td><b>Group</b>, якщо відомі зв’язки між кадрами</td><td>Group / Stratified random</td><td>Це не числовий параметр; вибір залежить від походження даних</td></tr>
-              <tr><td>ValidSplit</td><td><b>0.10</b></td><td>0.10–0.20</td><td>0.05</td></tr>
-              <tr><td>TestSplit</td><td><b>0.10</b></td><td>0.10–0.20</td><td>0.05</td></tr>
+              <tr><td>SplitMode</td><td><b>Stratified random</b></td><td>Stratified random / External paths</td><td>External paths — для окремо зібраних контрольних даних</td></tr>
+              <tr><td>Validation/Test split</td><td><b>0.10</b></td><td>0.05–0.20</td><td>TestSplit автоматично повторює це значення</td></tr>
             </tbody>
           </table>
           <div class="warning"><b>Не змінюйте все одночасно.</b> Якщо разом
@@ -496,7 +489,7 @@
         </section>
 
         <section id="uk-data">
-          <h2>4. Навіщо одночасно ValidSplit і TestSplit?</h2>
+          <h2>4. Навіщо одночасно Validation і Test?</h2>
           <p>Датасет ділиться на три частини, які не перетинаються:</p>
           <table>
             <thead><tr><th>Частина</th><th>Призначення</th><th>Змінює ваги моделі?</th></tr></thead>
@@ -506,48 +499,43 @@
               <tr><td><b>Test</b></td><td>Один незалежний фінальний іспит після навчання.</td><td>Ні, і test не має вибирати найкращу епоху</td></tr>
             </tbody>
           </table>
-          <p>При <code>ValidSplit=0.1</code> і <code>TestSplit=0.1</code>
+          <p>При <code>Validation/Test split=0.1</code>
             приблизно 80% іде в train, 10% у validation і 10% у test.
             Для 1 000 картинок це орієнтовно 800 / 100 / 100.</p>
           <div class="warning">Якщо постійно підкручувати модель за результатом
             test, він перестає бути незалежним і фактично стає другою validation.</div>
           <h3>Рекомендовані значення</h3>
           <ul>
-            <li>Звичайний датасет: ValidSplit 0.1, TestSplit 0.1.</li>
-            <li>Великий датасет: 0.1 і 0.1 зазвичай достатньо.</li>
+            <li>Звичайний датасет: Validation/Test split 0.1.</li>
+            <li>Великий датасет: 0.1 для кожної частини зазвичай достатньо.</li>
             <li>Малий датасет: краще додати дані, а не зменшувати validation/test майже до нуля.</li>
-            <li><code>ValidSplit + TestSplit</code> обов’язково має бути менше 1.</li>
+            <li>TestSplit автоматично дорівнює validation; вибране значення має бути менше 0.5.</li>
           </ul>
         </section>
 
         <section id="uk-split">
           <h2>5. Що робить Split Mode?</h2>
-          <h3>Group — рекомендовано, якщо є пов’язані картинки</h3>
-          <p>Усі файли з однаковим group ID повністю потрапляють лише в train,
-            validation або test. Групою може бути одна фізична гранула, серія
-            кадрів, виробнича партія або одне джерело зразків.</p>
-          <p>Це не дозволяє майже однаковим кадрам одного об’єкта одночасно
-            опинитися в train і validation/test та штучно завищити якість.</p>
-          <div class="note"><b>Для запуску перейменування не потрібне:</b> плоский
-            датасет приймається, а кожен наявний файл стає внутрішньою групою.
-            Але якщо кілька плоских файлів є кадрами однієї гранули і не мають
-            жодного видимого зв’язку, програма не може вгадати, що вони разом.
-            Для справжнього group-захисту тоді потрібна спільна папка, ID серії,
-            ID партії або інше джерело групування.</div>
-          <h3>Stratified random — режим сумісності для незалежних картинок</h3>
+          <h3>Stratified random — стандартний режим</h3>
           <p>Картинки перемішуються випадково, але приблизна частка кожного класу
             зберігається у train, validation і test. Використовуйте, коли кожен
             файл справді показує окремий незалежний об’єкт.</p>
-          <div class="warning">Не використовуйте stratified random для повторних
-            кадрів, augmentation-копій, вирізок однієї картинки або різних видів
-            тієї самої гранули — вони можуть потрапити в різні split.</div>
+          <h3>External paths — окремі контрольні датасети</h3>
+          <p>Validation і test вмикаються окремими чекбоксами. Вимкнений шлях видно,
+            але він ігнорується. Якщо активні обидва зовнішні шляхи, весь основний
+            SAMPLES використовується для train. Якщо активний один, інший holdout
+            формується з основного SAMPLES.</p>
+          <p>Use one path for validation and test випадково ділить зовнішній набір
+            50/50. Однакові шляхи у двох полях працюють так само. Назви класів у
+            зовнішньому наборі мають точно збігатися з основним SAMPLES.</p>
+          <div class="warning">Не використовуйте основний SAMPLES як зовнішній шлях.
+            Програма блокує це, щоб однакові train і контрольні картинки не створили leakage.</div>
           <table>
             <thead><tr><th>Датасет</th><th>Рекомендований режим</th></tr></thead>
             <tbody>
-              <tr><td>Одне незалежне фото кожної фізичної гранули</td><td>Stratified random або Group</td></tr>
-              <tr><td>Кілька кадрів/вирізок/ракурсів однієї гранули</td><td>Group</td></tr>
-              <tr><td>Картинки зібрані виробничими партіями</td><td>Group за партією — найсильніша реальна перевірка</td></tr>
-              <tr><td>Старий плоский датасет із невідомими зв’язками</td><td>Group запуститься, але захист обмежений; спочатку перевірте дані</td></tr>
+              <tr><td>Є лише один основний датасет</td><td>Stratified random</td></tr>
+              <tr><td>Є окремі validation і test</td><td>External paths із двома активними шляхами</td></tr>
+              <tr><td>Є один зовнішній контрольний набір</td><td>Use one path; автоматичний поділ 50/50</td></tr>
+              <tr><td>Є лише зовнішній test</td><td>Увімкнути тільки test; validation береться з основного SAMPLES</td></tr>
             </tbody>
           </table>
         </section>
@@ -561,8 +549,8 @@
             <li><b>ImgDim:</b> квадратний розмір входу. Більший зберігає деталі, але потребує більше часу й пам’яті.</li>
             <li><b>Colour:</b> RGB, якщо важливий колір; GRAY, якщо важлива лише форма або текстура.</li>
             <li><b>ChooseModeMl:</b> вибирає власну компактну CNN або одну з чотирьох стандартних архітектур: MobileNetV4, ConvNeXt-Atto, EfficientNet-B0 і ResNet18.</li>
-            <li><b>ValidSplit/TestSplit:</b> частки validation та незалежного фінального test.</li>
-            <li><b>SplitMode:</b> визначає, чи мають пов’язані зразки залишатися разом.</li>
+            <li><b>Validation/Test split:</b> одна частка; TestSplit повторює її автоматично.</li>
+            <li><b>SplitMode:</b> вибирає стандартний random split або зовнішні контрольні шляхи.</li>
           </ul>
           <h3>Як вибрати архітектуру</h3>
           <table>
@@ -665,7 +653,7 @@
           <h2>9. Рекомендований порядок роботи</h2>
           <ol>
             <li>Видаліть биті картинки та перевірте правильність кожного класу.</li>
-            <li>Визначте, чи є пов’язані кадри; якщо є — виберіть Group.</li>
+            <li>Визначте, чи є окремі контрольні дані; якщо є — виберіть External paths.</li>
             <li>Почніть з Normal, BalancedCNN, BatchSize 250 і split 0.1 / 0.1.</li>
             <li>Після навчання перевірте Model Quality, confusion matrix, recall кожного класу та Charts.</li>
             <li>Якщо певний клас слабкий — додайте його реальні репрезентативні приклади.</li>
@@ -688,8 +676,8 @@
           <ul>
             <li>Перевірте, що <code>SAMPLES</code> має мінімум дві непорожні папки класів.</li>
             <li>Перевірте, що в кожному класі достатньо зразків для вибраного split.</li>
-            <li>ValidSplit + TestSplit має бути менше 1.</li>
-            <li>Для Group у кожному класі має бути достатньо незалежних group.</li>
+            <li>Validation/Test split має бути менше 0.5.</li>
+            <li>Активні зовнішні шляхи мають існувати й містити ті самі класи, що train.</li>
           </ul>
           <h3>Не вистачає GPU-пам’яті</h3>
           <ol>

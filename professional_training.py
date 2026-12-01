@@ -48,6 +48,7 @@ class SampleRecord:
     class_name: str
     label: int
     group_id: str
+    source: str = "main"
 
 
 @dataclass
@@ -175,17 +176,53 @@ def _extract_group_id(
     raise ValueError(f"Unsupported GroupSource: {source}")
 
 
-def collect_samples(samples_root: str | Path, config) -> tuple[list[SampleRecord], list[str]]:
+def _samples_directory(path: str | Path, purpose: str) -> Path:
+    root = Path(path).expanduser().resolve()
+    candidate = root / "SAMPLES"
+    if candidate.is_dir():
+        root = candidate
+    if not root.is_dir():
+        raise ValueError(f"{purpose} folder not found: {root}")
+    return root
+
+
+def collect_samples(
+    samples_root: str | Path,
+    config,
+    expected_class_names: list[str] | None = None,
+    source_name: str = "main",
+) -> tuple[list[SampleRecord], list[str]]:
     root = Path(samples_root)
     if not root.is_dir():
         raise ValueError(f"SAMPLES folder not found: {root}")
 
-    class_directories = sorted(
+    discovered_directories = sorted(
         [path for path in root.iterdir() if path.is_dir()],
         key=lambda path: path.name.casefold(),
     )
-    if len(class_directories) < 2:
+    if len(discovered_directories) < 2:
         raise ValueError("At least two class folders are required in SAMPLES.")
+
+    if expected_class_names is None:
+        class_names = [path.name for path in discovered_directories]
+        class_directories = discovered_directories
+    else:
+        expected = list(expected_class_names)
+        discovered_by_name = {path.name: path for path in discovered_directories}
+        missing = [name for name in expected if name not in discovered_by_name]
+        extra = [name for name in discovered_by_name if name not in expected]
+        if missing or extra:
+            details = []
+            if missing:
+                details.append("missing: " + ", ".join(missing))
+            if extra:
+                details.append("unexpected: " + ", ".join(sorted(extra)))
+            raise ValueError(
+                f"{source_name} classes must exactly match the training classes "
+                f"({'; '.join(details)})."
+            )
+        class_names = expected
+        class_directories = [discovered_by_name[name] for name in expected]
 
     records: list[SampleRecord] = []
     split_mode = str(config.SplitMode).strip().lower()
@@ -211,16 +248,23 @@ def collect_samples(samples_root: str | Path, config) -> tuple[list[SampleRecord
                 )
             else:
                 group_id = image_path.relative_to(class_directory).as_posix()
+            local_relative = image_path.relative_to(root).as_posix()
+            manifest_relative = (
+                local_relative
+                if source_name == "main"
+                else f"{source_name}/{local_relative}"
+            )
             records.append(
                 SampleRecord(
                     path=image_path.resolve(),
-                    relative_path=image_path.relative_to(root).as_posix(),
+                    relative_path=manifest_relative,
                     class_name=class_directory.name,
                     label=label,
                     group_id=str(group_id),
+                    source=source_name,
                 )
             )
-    return records, [path.name for path in class_directories]
+    return records, class_names
 
 
 def _split_random(records: list[SampleRecord], config):
@@ -402,6 +446,161 @@ def split_samples(records: list[SampleRecord], class_names: list[str], config):
     return splits
 
 
+def _validate_split_classes(
+    splits: tuple[list[SampleRecord], list[SampleRecord], list[SampleRecord]],
+    class_names: list[str],
+) -> None:
+    for split_name, split_records in zip(
+        ("train", "validation", "test"), splits
+    ):
+        present = {record.label for record in split_records}
+        missing = [
+            class_names[index]
+            for index in range(len(class_names))
+            if index not in present
+        ]
+        if missing:
+            raise ValueError(
+                f"{split_name} split is missing classes: {', '.join(missing)}"
+            )
+
+
+def _split_single_holdout(
+    records: list[SampleRecord],
+    class_names: list[str],
+    fraction: float,
+    holdout_name: str,
+    seed: int,
+) -> tuple[list[SampleRecord], list[SampleRecord]]:
+    counts = {
+        class_name: sum(record.class_name == class_name for record in records)
+        for class_name in class_names
+    }
+    too_small = {name: count for name, count in counts.items() if count < 2}
+    if too_small:
+        detail = ", ".join(
+            f"{name}={count}" for name, count in sorted(too_small.items())
+        )
+        raise ValueError(
+            f"Creating the {holdout_name} split requires at least 2 images per "
+            f"class; insufficient classes: {detail}."
+        )
+    indices = np.arange(len(records))
+    labels = np.asarray([record.label for record in records])
+    try:
+        train_indices, holdout_indices = train_test_split(
+            indices,
+            test_size=fraction,
+            random_state=seed,
+            stratify=labels,
+        )
+    except ValueError as exc:
+        raise ValueError(
+            f"Could not create the requested {holdout_name} split. Add more "
+            "samples per class or increase the split percentage."
+        ) from exc
+    return (
+        [records[int(index)] for index in train_indices],
+        [records[int(index)] for index in holdout_indices],
+    )
+
+
+def _external_splits(
+    samples_root: Path,
+    main_records: list[SampleRecord],
+    class_names: list[str],
+    config,
+) -> tuple[list[SampleRecord], list[SampleRecord], list[SampleRecord]]:
+    use_validation = bool(config.UseValidationPath)
+    use_test = bool(config.UseTestPath)
+    if not use_validation and not use_test:
+        return _split_random(main_records, config)
+
+    main_root = samples_root.resolve()
+    validation_root = (
+        _samples_directory(config.ValidationPath, "Validation")
+        if use_validation
+        else None
+    )
+    test_root = (
+        _samples_directory(config.TestPath, "Test")
+        if use_test
+        else None
+    )
+    for role, external_root in (
+        ("Validation", validation_root),
+        ("Test", test_root),
+    ):
+        if external_root is not None and external_root.resolve() == main_root:
+            raise ValueError(
+                f"{role} path points to the main training SAMPLES folder. "
+                "Choose a separate external dataset to prevent leakage."
+            )
+
+    if use_validation and use_test:
+        if validation_root.resolve() == test_root.resolve():
+            external_records, _ = collect_samples(
+                validation_root,
+                config,
+                expected_class_names=class_names,
+                source_name="external_validation_test",
+            )
+            validation_records, test_records = _split_single_holdout(
+                external_records,
+                class_names,
+                0.5,
+                "external validation/test",
+                config.RandomSeed + 200003,
+            )
+        else:
+            validation_records, _ = collect_samples(
+                validation_root,
+                config,
+                expected_class_names=class_names,
+                source_name="external_validation",
+            )
+            test_records, _ = collect_samples(
+                test_root,
+                config,
+                expected_class_names=class_names,
+                source_name="external_test",
+            )
+        splits = (list(main_records), validation_records, test_records)
+    elif use_validation:
+        validation_records, _ = collect_samples(
+            validation_root,
+            config,
+            expected_class_names=class_names,
+            source_name="external_validation",
+        )
+        train_records, test_records = _split_single_holdout(
+            main_records,
+            class_names,
+            float(config.TestSplit),
+            "internal test",
+            config.RandomSeed + 1,
+        )
+        splits = (train_records, validation_records, test_records)
+    else:
+        test_records, _ = collect_samples(
+            test_root,
+            config,
+            expected_class_names=class_names,
+            source_name="external_test",
+        )
+        train_records, validation_records = _split_single_holdout(
+            main_records,
+            class_names,
+            float(config.ValidSplit),
+            "internal validation",
+            config.RandomSeed,
+        )
+        splits = (train_records, validation_records, test_records)
+
+    _validate_split_classes(splits, class_names)
+    return splits
+
+
 def write_split_manifest(
     run_directory: Path,
     splits: tuple[list[SampleRecord], list[SampleRecord], list[SampleRecord]],
@@ -427,6 +626,7 @@ def write_split_manifest(
             rows.append(
                 {
                     "split": split_name,
+                    "source": record.source,
                     "class": record.class_name,
                     "label": record.label,
                     "group_id": record.group_id,
@@ -440,6 +640,15 @@ def write_split_manifest(
         "split_mode": config.SplitMode,
         "validation_split": config.ValidSplit,
         "test_split": config.TestSplit,
+        "use_validation_path": bool(
+            getattr(config, "UseValidationPath", False)
+        ),
+        "validation_path": str(getattr(config, "ValidationPath", "")),
+        "use_test_path": bool(getattr(config, "UseTestPath", False)),
+        "test_path": str(getattr(config, "TestPath", "")),
+        "shared_validation_test_path": bool(
+            getattr(config, "UseSharedValidationTestPath", False)
+        ),
         "random_seed": config.RandomSeed,
         "dataset_sha256": dataset_hash,
         "samples": rows,
@@ -545,8 +754,14 @@ def _make_dataset(
 
 
 def prepare_data(samples_root: str | Path, config, run_directory: Path) -> DataBundle:
+    samples_root = Path(samples_root).resolve()
     records, class_names = collect_samples(samples_root, config)
-    splits = split_samples(records, class_names, config)
+    if str(config.SplitMode).strip().lower() == "external_paths":
+        splits = _external_splits(
+            samples_root, records, class_names, config
+        )
+    else:
+        splits = split_samples(records, class_names, config)
     dataset_hash = write_split_manifest(run_directory, splits, config)
     # BatchSize is an explicit operator setting. Do not silently replace it
     # with a hidden profile limit: the value shown in the UI must be the value

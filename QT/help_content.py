@@ -19,7 +19,7 @@ def get_help_sections() -> dict[str, list[tuple[str, str]]]:
 2. Select the required model by its folder name in the Model list, then press Save.
 3. Open Training and unlock protected settings when necessary.
 4. Select Training Mode, architecture, image size and Split Mode.
-5. Start with ValidSplit 0.1 and TestSplit 0.1.
+5. Start with Validation/Test split 0.1; TestSplit follows it automatically.
 6. Press Start Trainer.
 7. Check Model Quality, Charts and Analysis Reports after training.
 
@@ -30,9 +30,9 @@ Recommended new-project values:
 • ImgDim: 100
 • Colour: RGB
 • Architecture: BalancedCNN
-• Split Mode: group when related frames or batches exist
-• ValidSplit: 0.1
-• TestSplit: 0.1
+• Split Mode: stratified_random for the main SAMPLES dataset
+• Validation/Test split: 0.1 (10% validation and 10% test)
+• external_paths: enable only the external validation/test datasets you have
 
 Analysis image reclassification:
 • click one image to select it;
@@ -179,34 +179,37 @@ rate and detects overfitting.
 Test is an untouched final examination after training. It must not select the
 best epoch or be repeatedly used for tuning.
 
-With ValidSplit 0.1 and TestSplit 0.1:
+With Validation/Test split 0.1:
 • approximately 80% is train;
 • 10% is validation;
 • 10% is independent test.
 
 For 1,000 independent samples this is approximately 800 / 100 / 100.
-ValidSplit + TestSplit must be below 1. On a small dataset, add independent
-samples instead of reducing validation and test almost to zero.""",
+The test percentage is automatic and always equals the validation percentage.
+Both percentages together must remain below 1. On a small dataset, add
+independent samples instead of reducing validation and test almost to zero.""",
             ),
             (
                 "Split Mode",
                 """SPLIT MODE
 
-GROUP — recommended when related images exist.
-Every file with the same group ID remains entirely in train, validation or
-test. Use it for repeated frames, several views/crops of one granule, capture
-series or production batches. It prevents nearly identical objects leaking
-between train and validation/test.
-
-A flat dataset runs without renaming: each existing file becomes an in-memory
-group. However, if several unrelated file names show the same physical object
-and contain no grouping signal, software cannot reliably guess that relation.
-True group protection then needs a shared series, batch, folder or other ID.
-
 STRATIFIED RANDOM
-Randomly splits independent images while approximately preserving every class
-proportion. Use only when every file represents an independent physical object.
-Do not use it for repeated frames, augmented copies or crops of one source.""",
+Uses the selected model folder's SAMPLES directory and randomly creates train,
+validation and test while approximately preserving every class proportion.
+If no external checkbox is selected, this is also the fallback behaviour of
+external_paths.
+
+EXTERNAL PATHS
+Enables separate checkboxes and folders for validation and test. A path is used
+only while its checkbox is enabled. If both external paths are enabled, every
+main SAMPLES image is used for training. If only one external path is enabled,
+the other holdout is created from main SAMPLES.
+
+Use one path for validation and test makes both checkboxes active and splits
+that external dataset randomly 50/50. Selecting the identical folder in both
+fields has the same result. External folders must contain exactly the same
+class names as the main SAMPLES dataset. They may be selected directly or as a
+parent folder containing SAMPLES.""",
             ),
             (
                 "Model Quality",
@@ -296,9 +299,9 @@ VALIDATION AND TEST
 Validation images guide training decisions, including the target and stagnant
 rules. Test images must remain independent and are not used to decide when to
 stop or which scenario is best. After the scenario finishes, use Charts,
-Reports and the independent test split to judge real quality. With repeated
-frames or images from one object/batch, use GROUP split mode so related images
-cannot leak between train, validation and test.
+Reports and the independent test split to judge real quality. For the strongest
+check, keep validation/test in separate external_paths folders that contain no
+copies of main SAMPLES images.
 
 RECOMMENDED FIRST RUN
 Back up SAMPLES, use Confidence threshold 95%, Epochs per cycle 5, Maximum
@@ -313,8 +316,9 @@ label audit, balanced class coverage or an independent test set.""",
 
 Training does not start:
 • SAMPLES must contain at least two non-empty class folders;
-• every class needs enough images or independent groups for three-way split;
-• ValidSplit + TestSplit must be below 1;
+• every class needs enough images for every active data part;
+• Validation/Test split must be below 0.5;
+• enabled external paths must exist and contain exactly the training classes;
 • inspect Console for the exact exception.
 
 Out of GPU memory:
@@ -355,7 +359,7 @@ Messengers: Viber, Telegram, WhatsApp, Signal""",
 2. Виберіть потрібну модель за назвою її папки у списку Model і натисніть Save.
 3. Відкрийте Training і за потреби розблокуйте захищені налаштування.
 4. Виберіть Training Mode, архітектуру, ImgDim і Split Mode.
-5. Для початку залиште ValidSplit 0.1 і TestSplit 0.1.
+5. Для початку залиште Validation/Test split 0.1; TestSplit змінюється автоматично.
 6. Натисніть Start Trainer.
 7. Після навчання перевірте Model Quality, Charts і Analysis Reports.
 
@@ -366,9 +370,9 @@ Messengers: Viber, Telegram, WhatsApp, Signal""",
 • ImgDim: 100
 • Colour: RGB
 • Архітектура: BalancedCNN
-• Split Mode: group, якщо є пов’язані кадри або партії
-• ValidSplit: 0.1
-• TestSplit: 0.1
+• Split Mode: stratified_random для основного SAMPLES
+• Validation/Test split: 0.1 (10% validation і 10% test)
+• external_paths: вмикайте лише наявні зовнішні validation/test набори
 
 Перенесення зразків між класами у вкладці Analysis:
 • один клік вибирає одне зображення;
@@ -516,34 +520,36 @@ Validation не змінює ваги. Вона вибирає найкращу 
 Test — недоторканий фінальний іспит після навчання. Він не має вибирати
 найкращу епоху або постійно використовуватися для підбору параметрів.
 
-При ValidSplit 0.1 і TestSplit 0.1:
+При Validation/Test split 0.1:
 • приблизно 80% — train;
 • 10% — validation;
 • 10% — незалежний test.
 
 Для 1 000 незалежних зразків це приблизно 800 / 100 / 100.
-ValidSplit + TestSplit має бути менше 1. Для малого датасету краще додати
-незалежні зразки, а не зменшувати validation і test майже до нуля.""",
+TestSplit автоматично дорівнює validation-відсотку. Сума обох часток має бути
+менше 1. Для малого датасету краще додати незалежні зразки, а не зменшувати
+validation і test майже до нуля.""",
             ),
             (
                 "Split Mode",
                 """SPLIT MODE
 
-GROUP — рекомендовано, коли є пов’язані картинки.
-Усі файли з однаковим group ID повністю залишаються лише в train, validation
-або test. Використовуйте для повторних кадрів, кількох ракурсів/вирізок однієї
-гранули, серій зйомки або виробничих партій. Це не дозволяє майже однаковим
-об’єктам потрапити одночасно в train і validation/test.
-
-Плоский датасет працює без перейменування: кожен файл стає внутрішньою групою.
-Але якщо файли з різними непов’язаними назвами показують один фізичний об’єкт
-і не мають ознаки групи, програма не може надійно вгадати цей зв’язок.
-Для справжнього group-захисту потрібна серія, партія, папка або інший ID.
-
 STRATIFIED RANDOM
-Випадково ділить незалежні картинки зі збереженням приблизної частки класів.
-Використовуйте лише коли кожен файл — окремий фізичний об’єкт. Не використовуйте
-для повторних кадрів, augmentation-копій або вирізок одного джерела.""",
+Бере SAMPLES вибраної моделі та випадково створює train, validation і test,
+приблизно зберігаючи частку кожного класу. Якщо в external_paths не вибрано
+жодного чекбокса, програма також використовує цей стандартний поділ.
+
+EXTERNAL PATHS
+Активує окремі чекбокси й шляхи validation та test. Шлях використовується лише
+коли його чекбокс увімкнений. Якщо активні обидва зовнішні шляхи, всі картинки
+основного SAMPLES використовуються для train. Якщо активний лише один шлях,
+другий holdout формується з основного SAMPLES.
+
+Use one path for validation and test вмикає обидва набори та випадково ділить
+зовнішній каталог 50/50. Однакові шляхи у двох полях дають той самий результат.
+Зовнішні каталоги повинні мати точно ті самі назви класів, що й основний
+SAMPLES. Можна вибрати сам каталог із класами або його батьківський каталог,
+всередині якого є SAMPLES.""",
             ),
             (
                 "Model Quality",
@@ -631,9 +637,9 @@ VALIDATION І TEST
 Validation-картинки керують рішеннями навчання, зокрема target і stagnant
 rules. Test-картинки повинні бути незалежними: вони не використовуються для
 зупинки або вибору найкращого сценарію. Після завершення оцінюйте реальну
-якість через Charts, Reports та незалежний test split. Для повторних кадрів
-або фото одного об’єкта/партії використовуйте GROUP split, щоб пов’язані
-зображення не потрапили одночасно в train, validation і test.
+якість через Charts, Reports та незалежний test split. Для найсильнішої
+перевірки тримайте validation/test в окремих external_paths каталогах без
+копій картинок з основного SAMPLES.
 
 РЕКОМЕНДОВАНИЙ ПЕРШИЙ ЗАПУСК
 Зробіть backup SAMPLES, встановіть Confidence threshold 95%, Epochs per cycle
@@ -648,8 +654,9 @@ Charts/Reports. Якщо клас слабкий, додайте справді 
 
 Навчання не запускається:
 • SAMPLES має містити мінімум дві непорожні папки класів;
-• кожен клас повинен мати достатньо картинок або незалежних group;
-• ValidSplit + TestSplit має бути менше 1;
+• кожен клас повинен мати достатньо картинок для всіх активних частин;
+• Validation/Test split має бути менше 0.5;
+• зовнішні набори повинні мати ті самі класи, що й train;
 • точну помилку дивіться в Console.
 
 Не вистачає GPU-пам’яті:
@@ -662,7 +669,7 @@ Train покращується, validation погіршується:
 • перевірте labels і дублікати;
 • додайте справді різні об’єкти та виробничі партії;
 • не збільшуйте лише Epochs;
-• перевірте group для пов’язаних кадрів.
+• перевірте, що validation не містить копій train-зображень.
 
 Validation чудова, test слабкий:
 • перевірте походження датасету та leakage;

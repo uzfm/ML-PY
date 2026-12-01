@@ -110,13 +110,20 @@ def _read_effective_split(root: Path, dataset_hash: str) -> dict:
     for row in rows:
         if isinstance(row, dict) and row.get("split") in counts:
             counts[row["split"]] += 1
+    mode = str(manifest.get("split_mode") or summary.get("SplitMode") or "unknown")
     validation = _number(manifest.get("validation_split"), _number(summary.get("ValidSplit"), 0.1))
     test = _number(manifest.get("test_split"), _number(summary.get("TestSplit"), 0.1))
+    train = max(0.0, 1.0 - validation - test)
+    if mode.strip().lower() == "external_paths" and sum(counts.values()) > 0:
+        count_total = sum(counts.values())
+        train = counts["train"] / count_total
+        validation = counts["validation"] / count_total
+        test = counts["test"] / count_total
     return {
-        "mode": str(manifest.get("split_mode") or summary.get("SplitMode") or "unknown"),
+        "mode": mode,
         "validation": validation,
         "test": test,
-        "train": max(0.0, 1.0 - validation - test),
+        "train": train,
         "seed": manifest.get("random_seed", summary.get("RandomSeed", "unknown")),
         "group_source": summary.get("GroupSource", "parent_folder"),
         "group_regex": summary.get("GroupRegex", ""),
@@ -413,6 +420,12 @@ def analyze_reports(model_root: str | Path) -> InteractiveReport:
             "Він не розпізнає фізичні об’єкти, серії або партії, тому пов’язані кадри можуть опинитися і в train, і у validation/test."
         )
         mode_class = "bad"
+    elif split_mode == "external_paths":
+        mode_explanation = (
+            "Режим external_paths використовує окремі активовані каталоги validation/test. "
+            "Фактичні частки нижче обчислені з manifest, бо зовнішні набори можуть мати інший розмір, ніж train."
+        )
+        mode_class = "good"
     else:
         mode_explanation = "Режим поділу не вдалося визначити з артефактів тренування."
         mode_class = "warn"
@@ -538,6 +551,8 @@ def analyze_reports(model_root: str | Path) -> InteractiveReport:
         mode_en = "Group mode keeps a correctly defined group in one split. With parent_folder, files must be inside group subfolders; flat files are treated as separate groups."
     elif split_mode == "stratified_random":
         mode_en = "Stratified random mode splits individual images while preserving class proportions. It does not protect physical objects, series or batches, so related frames may leak across splits."
+    elif split_mode == "external_paths":
+        mode_en = "External paths mode uses separately enabled validation/test folders. The displayed fractions are calculated from manifest counts because external datasets can have a different size from train."
     else:
         mode_en = "The split mode could not be confirmed from the training artifacts."
     actual_counts_en = ""

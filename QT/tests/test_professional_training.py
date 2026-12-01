@@ -180,6 +180,223 @@ class ProfessionalTrainingTests(unittest.TestCase):
             )
             self.assertEqual(manifest, second_manifest)
 
+    def test_external_validation_and_test_use_all_main_samples_for_training(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            model_root = root / "model"
+            validation_root = root / "validation"
+            test_root = root / "test"
+            for dataset_root in (model_root, validation_root, test_root):
+                _create_flat_dataset(dataset_root)
+            config = TenserflowML.Config(
+                _settings(
+                    SplitMode="external_paths",
+                    UseValidationPath=True,
+                    ValidationPath=str(validation_root),
+                    UseTestPath=True,
+                    TestPath=str(test_root),
+                )
+            )
+            run = professional_training.create_run_directory(model_root, config)
+            data = professional_training.prepare_data(
+                model_root / "SAMPLES", config, run
+            )
+
+            self.assertEqual(len(data.train_records), 24)
+            self.assertEqual(len(data.validation_records), 24)
+            self.assertEqual(len(data.test_records), 24)
+            self.assertEqual({item.source for item in data.train_records}, {"main"})
+            self.assertEqual(
+                {item.source for item in data.validation_records},
+                {"external_validation"},
+            )
+            self.assertEqual(
+                {item.source for item in data.test_records},
+                {"external_test"},
+            )
+
+    def test_one_external_path_keeps_other_holdout_internal(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            model_root = root / "model"
+            validation_root = root / "validation"
+            _create_flat_dataset(model_root)
+            _create_flat_dataset(validation_root)
+            config = TenserflowML.Config(
+                _settings(
+                    SplitMode="external_paths",
+                    ValidSplit=0.25,
+                    UseValidationPath=True,
+                    ValidationPath=str(validation_root),
+                )
+            )
+            run = professional_training.create_run_directory(model_root, config)
+            data = professional_training.prepare_data(
+                model_root / "SAMPLES", config, run
+            )
+
+            self.assertEqual(len(data.train_records), 18)
+            self.assertEqual(len(data.validation_records), 24)
+            self.assertEqual(len(data.test_records), 6)
+            self.assertEqual({item.source for item in data.test_records}, {"main"})
+
+    def test_shared_external_path_is_split_half_for_validation_and_test(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            model_root = root / "model"
+            external_root = root / "external"
+            _create_flat_dataset(model_root)
+            _create_flat_dataset(external_root)
+            config = TenserflowML.Config(
+                _settings(
+                    SplitMode="external_paths",
+                    UseSharedValidationTestPath=True,
+                    ValidationPath=str(external_root),
+                )
+            )
+            run = professional_training.create_run_directory(model_root, config)
+            data = professional_training.prepare_data(
+                model_root / "SAMPLES", config, run
+            )
+
+            self.assertEqual(len(data.train_records), 24)
+            self.assertEqual(len(data.validation_records), 12)
+            self.assertEqual(len(data.test_records), 12)
+            validation_paths = {item.path for item in data.validation_records}
+            test_paths = {item.path for item in data.test_records}
+            self.assertTrue(validation_paths.isdisjoint(test_paths))
+            for records in (data.validation_records, data.test_records):
+                self.assertEqual(
+                    {item.class_name for item in records}, {"Good", "Bad"}
+                )
+
+    def test_identical_external_paths_split_half_without_shared_checkbox(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            model_root = root / "model"
+            external_root = root / "external"
+            _create_flat_dataset(model_root)
+            _create_flat_dataset(external_root)
+            config = TenserflowML.Config(
+                _settings(
+                    SplitMode="external_paths",
+                    UseValidationPath=True,
+                    ValidationPath=str(external_root),
+                    UseTestPath=True,
+                    TestPath=str(external_root),
+                )
+            )
+            run = professional_training.create_run_directory(model_root, config)
+            data = professional_training.prepare_data(
+                model_root / "SAMPLES", config, run
+            )
+
+            self.assertEqual(len(data.train_records), 24)
+            self.assertEqual(len(data.validation_records), 12)
+            self.assertEqual(len(data.test_records), 12)
+
+    def test_external_mode_without_checkboxes_uses_standard_internal_split(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _create_flat_dataset(root)
+            config = TenserflowML.Config(
+                _settings(
+                    SplitMode="external_paths",
+                    ValidSplit=0.25,
+                    UseValidationPath=False,
+                    UseTestPath=False,
+                )
+            )
+            run = professional_training.create_run_directory(root, config)
+            data = professional_training.prepare_data(
+                root / "SAMPLES", config, run
+            )
+
+            self.assertEqual(len(data.train_records), 12)
+            self.assertEqual(len(data.validation_records), 6)
+            self.assertEqual(len(data.test_records), 6)
+            self.assertEqual(
+                {item.source for item in (
+                    data.train_records + data.validation_records + data.test_records
+                )},
+                {"main"},
+            )
+
+    def test_external_dataset_must_match_training_classes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            model_root = root / "model"
+            external_root = root / "external"
+            _create_flat_dataset(model_root)
+            _create_flat_dataset(external_root)
+            (external_root / "SAMPLES" / "Bad").rename(
+                external_root / "SAMPLES" / "Unknown"
+            )
+            config = TenserflowML.Config(
+                _settings(
+                    SplitMode="external_paths",
+                    UseTestPath=True,
+                    TestPath=str(external_root),
+                )
+            )
+            run = professional_training.create_run_directory(model_root, config)
+            with self.assertRaisesRegex(ValueError, "must exactly match"):
+                professional_training.prepare_data(
+                    model_root / "SAMPLES", config, run
+                )
+
+    def test_test_split_is_always_synchronized_with_validation_split(self):
+        config = TenserflowML.Config(
+            _settings(ValidSplit=0.2, TestSplit=0.35)
+        )
+        self.assertEqual(config.ValidSplit, 0.2)
+        self.assertEqual(config.TestSplit, 0.2)
+
+    def test_external_paths_complete_training_and_independent_report(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            model_root = root / "model"
+            validation_root = root / "validation"
+            test_root = root / "test"
+            for dataset_root in (model_root, validation_root, test_root):
+                _create_flat_dataset(dataset_root)
+            config = TenserflowML.Config(
+                _settings(
+                    Epochs=1,
+                    SplitMode="external_paths",
+                    UseValidationPath=True,
+                    ValidationPath=str(validation_root),
+                    UseTestPath=True,
+                    TestPath=str(test_root),
+                )
+            )
+
+            history = TenserflowML.Fit(model_root, config)
+            run = Path(history.run_directory)
+            manifest = json.loads(
+                (run / "split_manifest.json").read_text(encoding="utf-8")
+            )
+            report = json.loads(
+                (run / "classification_report.json").read_text(encoding="utf-8")
+            )
+
+            self.assertEqual(len(history.history["loss"]), 1)
+            self.assertEqual(len(history.history["val_loss"]), 1)
+            source_by_split = {
+                split: {
+                    row["source"]
+                    for row in manifest["samples"]
+                    if row["split"] == split
+                }
+                for split in ("train", "validation", "test")
+            }
+            self.assertEqual(source_by_split["train"], {"main"})
+            self.assertEqual(
+                source_by_split["validation"], {"external_validation"}
+            )
+            self.assertEqual(source_by_split["test"], {"external_test"})
+            self.assertEqual(report["count"], 24)
+
     def test_requested_batch_size_is_used_exactly(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

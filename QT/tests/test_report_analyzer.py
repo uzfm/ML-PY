@@ -13,7 +13,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from report_analyzer import analyze_reports
+from report_analyzer import _read_effective_split, analyze_reports
 
 
 class ReportAnalyzerTests(unittest.TestCase):
@@ -114,6 +114,35 @@ class ReportAnalyzerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             with self.assertRaisesRegex(ValueError, "Classification report"):
                 analyze_reports(temporary)
+
+    def test_external_split_percentages_come_from_manifest_counts(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            run = root / "training_runs" / "run_external"
+            run.mkdir(parents=True)
+            rows = (
+                [{"split": "train"}] * 20
+                + [{"split": "validation"}] * 5
+                + [{"split": "test"}] * 15
+            )
+            (run / "split_manifest.json").write_text(
+                json.dumps({
+                    "split_mode": "external_paths",
+                    "validation_split": 0.1,
+                    "test_split": 0.1,
+                    "samples": rows,
+                }),
+                encoding="utf-8",
+            )
+            (root / "Settings.txt").write_text(
+                f"RunDirectory: {run}\n", encoding="utf-8"
+            )
+            info = _read_effective_split(root, "")
+
+            self.assertEqual(info["mode"], "external_paths")
+            self.assertEqual(info["train"], 0.5)
+            self.assertEqual(info["validation"], 0.125)
+            self.assertEqual(info["test"], 0.375)
 
 
 if __name__ == "__main__":
