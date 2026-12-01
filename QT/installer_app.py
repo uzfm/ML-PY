@@ -16,7 +16,14 @@ def get_runtime_dir() -> Path:
     return Path(__file__).resolve().parent
 
 
-APP_DIR = get_runtime_dir()
+RUNTIME_DIR = get_runtime_dir()
+# During development builds PyInstaller places the standalone installer in
+# QT\dist while the application package is in QT\dist\ML_MicrOptik. When the
+# installer is copied into that package, both files are already side by side.
+# Support both layouts so the top-level build artifact cannot fail with a
+# misleading "application executable was not found" message.
+PACKAGE_DIR = RUNTIME_DIR / "ML_MicrOptik"
+APP_DIR = PACKAGE_DIR if not (RUNTIME_DIR / "ML_MicrOptik.exe").exists() and (PACKAGE_DIR / "ML_MicrOptik.exe").exists() else RUNTIME_DIR
 INSTALL_DIR = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "Programs" / "ML MicrOptik"
 DESKTOP_DIR = Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Desktop"
 START_MENU_DIR = Path(os.environ.get("APPDATA", str(Path.home() / "AppData" / "Roaming"))) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "ML MicrOptik"
@@ -339,6 +346,7 @@ class InstallerWindow(QtWidgets.QWidget):
         if not installer_exe.exists():
             installer_exe = APP_DIR / "ML_MicrOptik_Installer.exe"
         for obsolete in (
+            DESKTOP_DIR / "ML MicrOptik Installer.lnk",
             DESKTOP_DIR / "ML MicrOptik Setup.lnk",
             DESKTOP_DIR / "Uninstall ML MicrOptik.lnk",
             START_MENU_DIR / "ML MicrOptik Setup.lnk",
@@ -346,7 +354,6 @@ class InstallerWindow(QtWidgets.QWidget):
         ):
             obsolete.unlink(missing_ok=True)
         self._create_shortcut(DESKTOP_DIR / "ML MicrOptik.lnk", app_exe, "ML MicrOptik", app_exe)
-        self._create_shortcut(DESKTOP_DIR / "ML MicrOptik Installer.lnk", installer_exe, "ML MicrOptik Installer", app_exe)
         START_MENU_DIR.mkdir(parents=True, exist_ok=True)
         self._create_shortcut(START_MENU_DIR / "ML MicrOptik.lnk", app_exe, "ML MicrOptik", app_exe)
         self._create_shortcut(START_MENU_DIR / "ML MicrOptik Installer.lnk", installer_exe, "ML MicrOptik Installer", app_exe)
