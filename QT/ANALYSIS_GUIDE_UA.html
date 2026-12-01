@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ML MicrOptik — інструкція Analysis</title>
+  <style>
+    :root{color-scheme:dark;font-family:"Segoe UI",Arial,sans-serif;--bg:#0b0f14;--panel:#161b22;--panel2:#101720;--line:#30363d;--text:#e6edf3;--muted:#9aa4af;--blue:#7dd3fc;--green:#86efac;--yellow:#fde68a;--red:#fca5a5}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--text);line-height:1.6}
+    header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:15px;padding:14px 22px;background:var(--panel2);border-bottom:1px solid var(--line)}
+    header h1{margin:0;font-size:21px}header span{color:var(--muted);font-size:13px}.layout{max-width:1450px;margin:auto;display:grid;grid-template-columns:275px minmax(0,1fr);gap:18px;padding:18px}
+    nav{position:sticky;top:72px;align-self:start;max-height:calc(100vh - 92px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+    nav h2{font-size:15px;margin:2px 8px 8px}nav a{display:block;color:#cbd5e1;text-decoration:none;padding:7px 9px;border-radius:7px;font-size:13px}nav a:hover{background:#20283a;color:#fff}
+    main{min-width:0}section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:21px;margin-bottom:16px;scroll-margin-top:76px}
+    h2{color:var(--blue);margin:0 0 12px;font-size:23px}h3{color:#fff;margin:22px 0 8px;font-size:17px}h4{color:#dbeafe;margin:17px 0 7px;font-size:15px}p{margin:8px 0 12px}ul,ol{padding-left:24px}li{margin:6px 0}
+    code{background:#070a0e;color:#a5f3fc;border-radius:5px;padding:2px 5px}pre{background:#070a0e;border:1px solid var(--line);border-radius:9px;padding:13px;overflow:auto;color:#d1fae5}
+    table{width:100%;border-collapse:collapse;margin:13px 0;font-size:14px}th,td{border:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top}th{background:#20283a;color:#fff}tr:nth-child(even) td{background:#131920}
+    .button-table td:first-child{width:22%;font-weight:700;color:#dbeafe}.small{font-size:13px}.note,.warning,.good,.danger{border-left:4px solid #38bdf8;background:#0c2432;padding:11px 13px;border-radius:7px;margin:13px 0}.warning{border-color:#f59e0b;background:#30210b;color:#fff4cc}.good{border-color:#22c55e;background:#102a1a;color:#dcfce7}.danger{border-color:#ef4444;background:#301216;color:#fee2e2}.muted{color:var(--muted)}
+    figure{margin:16px 0 19px;background:#0f141b;border:1px solid var(--line);border-radius:11px;padding:9px}figure img{display:block;width:100%;height:auto;background:#070a0e;border-radius:7px}figcaption{color:var(--muted);font-size:13px;padding:8px 4px 2px}
+    .annotated{position:relative;max-width:1154px;margin:auto}.annotated img{width:100%}.marker{position:absolute;transform:translate(-50%,-50%);min-width:30px;height:27px;padding:1px 8px;display:flex;align-items:center;justify-content:center;background:#f59e0b;color:#111827;border:2px solid #fff;font-size:15px;font-weight:800;box-shadow:0 2px 7px #000;clip-path:polygon(7px 0,calc(100% - 7px) 0,100% 7px,100% calc(100% - 7px),calc(100% - 7px) 100%,7px 100%,0 calc(100% - 7px),0 7px)}
+    .legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 20px;margin:12px 4px 3px;font-size:13px}.legend div{display:flex;gap:8px;align-items:flex-start}.legend>div>b{flex:0 0 27px;height:23px;text-align:center;padding-top:1px;background:#f59e0b;color:#111827;clip-path:polygon(5px 0,calc(100% - 5px) 0,100% 5px,100% calc(100% - 5px),calc(100% - 5px) 100%,5px 100%,0 calc(100% - 5px),0 5px)}.legend span>b{display:inline-block;padding:1px 5px;background:rgba(245,158,11,.25);color:#fde68a;clip-path:polygon(4px 0,calc(100% - 4px) 0,100% 4px,100% calc(100% - 4px),calc(100% - 4px) 100%,4px 100%,0 calc(100% - 4px),0 4px)}
+    .lang-page{display:none}.lang-page.active{display:block}.lang-switch{display:flex;gap:6px}.lang-switch button{border:1px solid var(--line);border-radius:7px;background:#21262d;color:#cbd5e1;padding:6px 10px;font-weight:700;cursor:pointer}.lang-switch button.active{background:#1d4ed8;border-color:#60a5fa;color:#fff}.good a{color:var(--blue);font-weight:700}
+    .callout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.callout>div{border:1px solid var(--line);border-radius:10px;padding:12px;background:#10161e}.callout h4{margin-top:0}.checklist{list-style:none;padding-left:0}.checklist li{padding-left:28px;position:relative}.checklist li::before{content:"☐";position:absolute;left:0;color:var(--blue);font-size:20px;line-height:1.2}
+    footer{text-align:center;color:var(--muted);font-size:12px;padding:8px 10px 28px}@media(max-width:920px){.layout{grid-template-columns:1fr}nav{position:static;max-height:none}.legend,.callout{grid-template-columns:1fr}table{font-size:13px}.marker{width:24px;height:24px;font-size:13px}}
+  </style>
+</head>
+<body>
+  <header><h1 id="page-title">ML MicrOptik — Analysis: operator guide</h1><span id="page-subtitle">Detailed instructions · 12.09.2026</span><div class="lang-switch"><button id="en-button" class="active" onclick="setLanguage('en')">English</button><button id="uk-button" onclick="setLanguage('uk')">Українська</button></div></header>
+  <div class="layout">
+    <nav id="nav-en">
+      <h2>Contents</h2>
+      <a href="#en-goal">1. Purpose</a>
+      <a href="#en-rules">2. Golden rules</a>
+      <a href="#en-screen">3. Screen and selection</a>
+      <a href="#en-buttons">4. Every button</a>
+      <a href="#en-which">4.1 Analysis or Sort?</a>
+      <a href="#en-folders">5. Folder review</a>
+      <a href="#en-select">6. Selecting images</a>
+      <a href="#en-move">7. Move to the correct class</a>
+      <a href="#en-delete">8. Deleting errors</a>
+      <a href="#en-model">9. Run Model Analysis</a>
+      <a href="#en-improve">10. Improving the dataset</a>
+      <a href="#en-wrong">11. Correct / incorrect</a>
+      <a href="#en-check">12. Final check</a>
+      <a href="#en-problems">13. If a mistake was made</a>
+    </nav>
+    <nav id="nav-uk" hidden>
+      <h2>Зміст</h2>
+      <a href="#goal">1. Мета вкладки</a>
+      <a href="#rules">2. Золоті правила</a>
+      <a href="#screen">3. Екран і виділення</a>
+      <a href="#buttons">4. Опис кожної кнопки</a>
+      <a href="#which">4.1 Analysis чи Sort?</a>
+      <a href="#folders">5. Перевірка папок</a>
+      <a href="#select">6. Як виділяти картинки</a>
+      <a href="#move">7. Перенесення в правильний клас</a>
+      <a href="#delete">8. Видалення помилок</a>
+      <a href="#model">9. Run Model Analysis</a>
+      <a href="#improve">10. Як вдосконалювати dataset</a>
+      <a href="#wrong">11. Що правильно / неправильно</a>
+      <a href="#check">12. Фінальна перевірка</a>
+      <a href="#problems">13. Якщо зробили помилку</a>
+    </nav>
+
+    <main>
+      <article id="manual-en" class="lang-page active">
+        <section id="en-goal">
+          <h2>1. What the Analysis tab is for</h2>
+          <p>Think of every folder as a box with a label. The <code>Good</code> folder
+            must contain only Good images, <code>Blight</code> only Blight images, and
+            so on. The model learns from these labels. If the wrong image is in a box,
+            the model learns the wrong rule.</p>
+          <p>Use <b>Analysis</b> to:</p>
+          <ul>
+            <li>see what is actually stored in each class;</li>
+            <li>find an image with the wrong label;</li>
+            <li>move a verified image to the correct class;</li>
+            <li>remove broken, empty, technical or confirmed duplicate files;</li>
+            <li>run a folder through the trained model and find suspicious predictions.</li>
+          </ul>
+          <div class="warning"><b>Important:</b> Analysis is not an automatic “fix everything”
+            command. The model can show an image or a prediction. The final decision
+            about the real class must be made by a person who knows the inspection rule.</div>
+        </section>
+
+        <section id="en-rules">
+          <h2>2. Golden rules for a correct dataset</h2>
+          <table><thead><tr><th>Rule</th><th>Meaning</th><th>Why it matters</th></tr></thead><tbody>
+            <tr><td>One class — one folder</td><td>Good must not contain Bad.</td><td>The model otherwise receives conflicting examples.</td></tr>
+            <tr><td>Look first, move second</td><td>Do not move an image only because a prediction says so.</td><td>Predictions can be wrong.</td></tr>
+            <tr><td>Do not guess uncertain labels</td><td>Leave a doubtful image for an expert review.</td><td>A wrong label damages training more than a temporarily unclassified image.</td></tr>
+            <tr><td>Delete only after a double check</td><td>Delete removes the file from disk.</td><td>Delete Selected cannot be undone by the application.</td></tr>
+            <tr><td>Keep related frames together</td><td>Frames of one object or batch must keep one group.</td><td>This prevents leakage between train and test.</td></tr>
+            <tr><td>Refresh after changes</td><td>Refresh rereads folders and counts.</td><td>You see the current state instead of an old list.</td></tr>
+            <tr><td>Train again after corrections</td><td>The model does not learn a Move/Delete operation automatically.</td><td>Only a new training run teaches the model the new labels.</td></tr>
+          </tbody></table>
+          <div class="good"><b>Correct loop:</b> see → verify visually → choose the correct class →
+            move → Refresh → verify again → start training.</div>
+        </section>
+
+        <section id="en-screen">
+          <h2>3. Analysis screen and highlighted controls</h2>
+          <p>The yellow labels are rectangular markers with clipped corners. They identify
+            the control or area described in the legend below.</p>
+          <figure>
+            <div class="annotated">
+              <img src="docs/images/02-analysis.png" alt="Analysis screen with rectangular highlighted markers">
+              <span class="marker" style="left:5.5%;top:4.2%">1</span><span class="marker" style="left:35%;top:4.2%">2</span><span class="marker" style="left:62%;top:4.2%">3</span><span class="marker" style="left:70.3%;top:4.2%">4</span><span class="marker" style="left:77.4%;top:4.2%">5</span><span class="marker" style="left:87.5%;top:4.2%">6</span><span class="marker" style="left:96%;top:4.2%">7</span><span class="marker" style="left:78%;top:9.3%">8</span><span class="marker" style="left:95.5%;top:9.3%">9</span><span class="marker" style="left:13%;top:18.5%">10</span><span class="marker" style="left:60%;top:18.5%">11</span>
+            </div>
+            <div class="legend">
+              <div><b>1</b><span><b>Image Source</b> — choose folders or model predictions.</span></div>
+              <div><b>2</b><span><b>Folder</b> — choose the folder inside SAMPLES.</span></div>
+              <div><b>3</b><span><b>Load Images / Run Analysis</b> — display or classify.</span></div>
+              <div><b>4</b><span><b>Clean</b> — clear the current view only.</span></div>
+              <div><b>5</b><span><b>Delete Selected</b> — permanently delete selected files.</span></div>
+              <div><b>6</b><span><b>Open Folder</b> — open the folder in File Explorer.</span></div>
+              <div><b>7</b><span><b>Refresh</b> — reread the tree and counts.</span></div>
+              <div><b>8</b><span><b>Target class</b> — destination folder for a move.</span></div>
+              <div><b>9</b><span><b>Move to Class</b> — physically move selected files.</span></div>
+              <div><b>10</b><span><b>Folder / class</b> — folder tree and counts.</span></div>
+              <div><b>11</b><span><b>Mosaic</b> — thumbnails for review and selection.</span></div>
+            </div>
+            <figcaption>Figure 1. Analysis in Load from Folders mode. Three images are selected in this example.</figcaption>
+          </figure>
+          <div class="note"><b>About Images counts:</b> a class count can include files in nested
+            group folders. The mosaic displays files directly in the selected directory.
+            Therefore the count and visible thumbnail count can differ.</div>
+        </section>
+
+        <section id="en-buttons">
+          <h2>4. Button and control descriptions</h2>
+          <table class="button-table"><thead><tr><th>Control</th><th>What it does</th><th>When to use it</th><th>What not to do</th></tr></thead><tbody>
+            <tr><td>Image Source</td><td>Switches between physical folders and model predictions.</td><td>Load from Folders for dataset correction; Run Model Analysis for a model check.</td><td>Do not assume model mode corrects labels automatically.</td></tr>
+            <tr><td>Folder</td><td>Chooses a folder inside <code>SAMPLES</code>.</td><td>Select the class to review or analyze.</td><td>Do not analyze the wrong model or wrong folder by accident.</td></tr>
+            <tr><td>Load Images</td><td>Shows images from the selected folder without using the neural network.</td><td>Use this for a manual label audit.</td><td>Do not confuse it with Run Analysis.</td></tr>
+            <tr><td>Run Analysis</td><td>Runs the selected images through the trained model and groups them by prediction.</td><td>Use when a compatible trained Keras model and Labels.txt exist.</td><td>Do not treat a prediction as ground truth without visual review.</td></tr>
+            <tr><td>Clean</td><td>Clears the mosaic and the current model-analysis result.</td><td>Start a new review.</td><td>It does not delete files, so do not use Delete when you only want to clear the screen.</td></tr>
+            <tr><td>Delete Selected</td><td>Deletes all selected images after confirmation.</td><td>Broken, empty, technical or confirmed duplicate files only.</td><td>Do not use it for a file that is simply in the wrong class.</td></tr>
+            <tr><td>Open Folder</td><td>Opens the current SAMPLES folder in Windows Explorer.</td><td>Inspect nested group folders, file names, backups or files not visible in the mosaic.</td><td>After changing files in Explorer, always use Refresh.</td></tr>
+            <tr><td>Refresh</td><td>Rereads the class tree and image counts.</td><td>After Move, Delete or any external file change.</td><td>It does not retrain the model or generate reports.</td></tr>
+            <tr><td>Target class</td><td>Selects the destination class for Move to Class.</td><td>Choose the class confirmed by a human review.</td><td>Do not select the prediction automatically just because its confidence is high.</td></tr>
+            <tr><td>Move to Class</td><td>Physically moves the selected files into Target class.</td><td>After checking every selected image.</td><td>Do not select a whole class without checking it.</td></tr>
+            <tr><td>Folder / class</td><td>Shows class names and counts.</td><td>Click a class to load its thumbnails.</td><td>A large count is not proof of good data quality.</td></tr>
+            <tr><td>Mosaic</td><td>Displays thumbnails and allows selection.</td><td>Use click, Ctrl, Shift or a mouse rectangle.</td><td>Do not move an image you cannot clearly identify.</td></tr>
+          </tbody></table>
+        </section>
+
+        <section id="en-which">
+          <h2>4.1. Analysis or Sort by type?</h2>
+          <table><thead><tr><th>Task</th><th>Correct tool</th><th>Reason</th></tr></thead><tbody>
+            <tr><td>Fix an image already stored in the wrong class</td><td><b>Analysis → Load from Folders → Move to Class</b></td><td>A person verifies the image and confirms the label.</td></tr>
+            <tr><td>Find where the model makes mistakes</td><td><b>Analysis → Run Model Analysis</b></td><td>The model only provides candidates for manual review.</td></tr>
+            <tr><td>Pre-sort new unlabelled images</td><td><b>Sort by type</b></td><td>It moves new files according to predictions.</td></tr>
+            <tr><td>Guarantee correct training labels</td><td><b>Manual review + Move to Class</b></td><td>A prediction is not an expert decision.</td></tr>
+          </tbody></table>
+          <div class="danger"><b>Do not use Sort by type as final truth for a training dataset.</b>
+            It is a fast prediction-based pre-sort. Review every output class in Analysis
+            and keep a backup before any large operation.</div>
+        </section>
+
+        <section id="en-folders">
+          <h2>5. Step 1: review one class folder</h2>
+          <ol><li>Open <b>Analysis</b>.</li><li>Set <b>Image Source → Load from Folders</b>.</li><li>Select a class such as <code>Good</code>.</li><li>Press <b>Load Images</b>.</li><li>Review each thumbnail: shape, defect, colour, background and sharpness.</li><li>Ask: “Would a specialist assign this class without seeing the folder name?”</li></ol>
+          <h3>Problems to look for</h3>
+          <table><thead><tr><th>Problem</th><th>Example</th><th>Action</th></tr></thead><tbody>
+            <tr><td>Wrong label</td><td>A Blight image is inside Good.</td><td>Move to Class → Blight.</td></tr>
+            <tr><td>Broken file</td><td>The image is black, cannot open, or is incomplete.</td><td>Delete Selected after checking it in Explorer.</td></tr>
+            <tr><td>Duplicate</td><td>The same physical image is stored more than once.</td><td>Keep one after checking group relationships; remove only confirmed duplicates.</td></tr>
+            <tr><td>Uncertain label</td><td>The image is blurred or cannot be classified confidently.</td><td>Do not guess. Leave it for an expert or a separate review process.</td></tr>
+            <tr><td>Mixed class</td><td>A folder contains several different types.</td><td>Correct small verified batches instead of moving everything at once.</td></tr>
+          </tbody></table>
+          <div class="warning"><b>Do not trust the file name alone.</b> A name such as
+            <code>good_001.png</code> does not prove the image is Good. The image and
+            the inspection rule are what matter.</div>
+        </section>
+
+        <section id="en-select">
+          <h2>6. Step 2: select images safely</h2>
+          <table><thead><tr><th>Selection method</th><th>Result</th><th>Use it for</th></tr></thead><tbody>
+            <tr><td>One click</td><td>Selects one image.</td><td>A single confirmed error.</td></tr>
+            <tr><td>Ctrl + click</td><td>Adds or removes individual images.</td><td>Several errors that are not next to each other.</td></tr>
+            <tr><td>Shift + click</td><td>Selects the range between two clicks.</td><td>A continuous block only after checking all of it.</td></tr>
+            <tr><td>Mouse rectangle</td><td>Selects thumbnails inside the rectangle.</td><td>A group that is visibly next to each other.</td></tr>
+          </tbody></table>
+          <h3>Selection check before a destructive action</h3>
+          <ol><li>Click empty space or clear the old selection.</li><li>Select one image and confirm its highlight.</li><li>Add other images only after reviewing them.</li><li>Read <b>N images selected</b>. If it says 20 while you wanted 2, stop.</li><li>Count again immediately before Move or Delete.</li></ol>
+          <div class="good">If uncertain, work with 1–5 images at a time. This is slower but limits the damage from a selection error.</div>
+        </section>
+
+        <section id="en-move">
+          <h2>7. Step 3: move a wrongly labelled image</h2>
+          <p>Move is not a copy. The file leaves the old folder and is placed in the new
+            class. The next training run will see the new class label.</p>
+          <ol><li>Use Load from Folders and open the class where the image is now.</li><li>Check the image and confirm its label is wrong.</li><li>Select only confirmed images.</li><li>Choose the correct folder in <b>Target class</b>.</li><li>Press <b>Move to Class</b>.</li><li>Read the count and target name in the confirmation dialog.</li><li>Press <b>Yes</b> only if both are correct; otherwise press <b>No</b>.</li><li>Press <b>Refresh</b>, then check both the old and new class.</li></ol>
+          <figure><img src="docs/images/10-move-confirm.png" alt="Move confirmation dialog"><figcaption>Figure 2. Move confirmation. If the count or destination is wrong, press No.</figcaption></figure>
+          <table><thead><tr><th>Situation</th><th>Program behaviour</th></tr></thead><tbody>
+            <tr><td>A unique file name</td><td>Moves with the same name.</td></tr>
+            <tr><td>The target already contains that name</td><td>Does not overwrite the existing file; it adds a safe prefix/number.</td></tr>
+            <tr><td>A nested batch/group file</td><td>Keeps the nested relative structure when moving.</td></tr>
+            <tr><td>The image is already in Target class</td><td>Skips it or reports that there is nothing to move.</td></tr>
+          </tbody></table>
+          <div class="warning"><b>Do not move an entire class “just to test”.</b> Move only
+            images whose correct label is confirmed.</div>
+        </section>
+
+        <section id="en-delete">
+          <h2>8. Step 4: delete bad images</h2>
+          <p>Delete only files that should not be in the dataset: broken, empty, technical,
+            confirmed full duplicates or files that do not belong to any class.</p>
+          <ol><li>Open the image in the mosaic or with <b>Open Folder</b>.</li><li>Confirm it is truly unusable or unnecessary.</li><li>Select only those files.</li><li>Read N images selected.</li><li>Press <b>Delete Selected</b>.</li><li>Read the number in the confirmation dialog.</li><li>Press Yes only when you accept permanent loss; press No to cancel.</li><li>Press Refresh and check that the count changed as expected.</li></ol>
+          <figure><img src="docs/images/11-delete-confirm.png" alt="Delete confirmation dialog"><figcaption>Figure 3. Delete confirmation. “This cannot be undone” means there is no application Undo.</figcaption></figure>
+          <div class="danger"><b>Delete is not a sorting command.</b> If the image is good but
+            in the wrong class, use Move to Class. Keep a backup before large deletion.</div>
+          <table><thead><tr><th>Situation</th><th>Use</th></tr></thead><tbody>
+            <tr><td>Image is in the wrong class</td><td>Move to Class.</td></tr>
+            <tr><td>Image is broken</td><td>Delete Selected after verification.</td></tr>
+            <tr><td>Image is doubtful but may be useful</td><td>Do not delete; send it for expert review.</td></tr>
+            <tr><td>You only want to clear the screen</td><td>Clean or select another class.</td></tr>
+          </tbody></table>
+        </section>
+
+        <section id="en-model">
+          <h2>9. Run Model Analysis: use predictions to find candidates</h2>
+          <figure><img src="docs/images/03-analysis-model.png" alt="Run Model Analysis with prediction groups and confidence"><figcaption>Figure 4. Prediction buckets. The class names are model predictions; the confidence is shown under thumbnails. The layout is illustrative.</figcaption></figure>
+          <h3>How to run it</h3><ol><li>Set Image Source to <b>Run Model Analysis</b>.</li><li>Select one folder such as <code>SAMPLES/Good</code>.</li><li>Press <b>Run Analysis</b>.</li><li>Wait for completion; status and progress show the work.</li><li>Click a prediction class in the tree.</li><li>Review the thumbnails assigned to that prediction.</li></ol>
+          <h3>How to read confidence</h3>
+          <table><thead><tr><th>Confidence</th><th>Meaning</th><th>Action</th></tr></thead><tbody>
+            <tr><td>High</td><td>The model strongly prefers one class.</td><td>Still verify visually; high confidence can be wrong.</td></tr>
+            <tr><td>Medium</td><td>Classes may be similar or the image unusual.</td><td>Send for manual review.</td></tr>
+            <tr><td>Low</td><td>The model does not know what to do.</td><td>Do not move automatically; check label and image quality.</td></tr>
+          </tbody></table>
+          <div class="warning"><b>A prediction is a hint, not an instruction.</b> The safe path is:
+            prediction → open image → compare with the class rule → Move to Class only after human confirmation.</div>
+          <p>When a class folder is analyzed, its top-level class name is treated as the
+            expected label for a local estimate. This is useful for investigation, but it
+            is not a replacement for the independent full test report.</p>
+        </section>
+
+        <section id="en-improve">
+          <h2>10. The safe dataset-improvement cycle</h2>
+          <ol><li><b>Make a backup.</b> Save a copy of SAMPLES before a large Move/Delete operation.</li><li><b>Check structure.</b> One class folder per label; find empty, broken and technical files.</li><li><b>Review one class at a time.</b> Use Load from Folders.</li><li><b>Fix obvious labels.</b> Move small verified groups.</li><li><b>Remove only confirmed waste.</b> Use Delete Selected carefully.</li><li><b>Refresh and check counts.</b> Verify the old and new class.</li><li><b>Run Model Analysis.</b> Find recurring confusions.</li><li><b>Do not copy model mistakes.</b> Check every suspicious prediction manually.</li><li><b>Train again.</b> A previous model does not learn from file moves automatically.</li><li><b>Read the reports.</b> Check confusion matrix, per-class recall and independent test.</li></ol>
+          <div class="callout"><div><h4>Move</h4><p>The image is valid but stored in the wrong class.</p></div><div><h4>Delete</h4><p>The file is broken, empty, technical or a confirmed full duplicate.</p></div><div><h4>Leave for review</h4><p>The label is uncertain. Do not guess.</p></div><div><h4>Run Model Analysis</h4><p>You want model predictions as candidates for a human audit.</p></div></div>
+        </section>
+
+        <section id="en-wrong">
+          <h2>11. Correct and incorrect actions</h2>
+          <table><thead><tr><th>Correct</th><th>Incorrect</th></tr></thead><tbody>
+            <tr><td>Move after visual verification.</td><td>Move every prediction with confidence above an arbitrary threshold.</td></tr>
+            <tr><td>Delete only broken or confirmed unnecessary files.</td><td>Delete difficult images because they reduce accuracy.</td></tr>
+            <tr><td>Use Move when the class is wrong.</td><td>Use Delete and expect the application to restore the file.</td></tr>
+            <tr><td>Refresh after every change batch.</td><td>Trust old counts after changing files in Explorer.</td></tr>
+            <tr><td>Keep frames of one object/batch in one group.</td><td>Spread related frames randomly between train and test.</td></tr>
+            <tr><td>Keep a backup before bulk operations.</td><td>Press Yes repeatedly without a recovery copy.</td></tr>
+            <tr><td>Train again after dataset correction.</td><td>Expect model.onnx to learn a Move by itself.</td></tr>
+          </tbody></table>
+          <h3>Especially dangerous mistakes</h3><ul><li>Deleting the wrong selected files.</li><li>Moving everything into one class.</li><li>Using the model to label all data without human checks.</li><li>Changing labels only to make the accuracy number look better.</li><li>Mixing duplicates and related frames between splits.</li></ul>
+        </section>
+
+        <section id="en-check">
+          <h2>12. Final checklist before training</h2>
+          <ul class="checklist"><li>Every class has its own folder inside <code>SAMPLES</code>.</li><li>No obvious wrong labels remain.</li><li>Broken and empty files are removed or sent for review.</li><li>Related frames/objects are grouped correctly.</li><li>Every class has enough different physical examples.</li><li>Refresh was pressed after the last Move/Delete.</li><li>Old and new counts changed as expected.</li><li>A backup or change log exists.</li><li>The correct model folder and Labels.txt are selected.</li><li>A new training run is planned after the corrections.</li><li>After training, independent test, recall and confusion matrix will be checked.</li></ul>
+          <div class="good"><b>Ready for training</b> means every item above is true. If one item is
+            false, correct the dataset first.</div>
+        </section>
+
+        <section id="en-problems">
+          <h2>13. If a mistake was made</h2>
+          <table><thead><tr><th>Problem</th><th>Action</th></tr></thead><tbody>
+            <tr><td>Pressed No in Move</td><td>Nothing was changed. Repeat the operation when ready.</td></tr>
+            <tr><td>Moved to the wrong class</td><td>Open the target class, select the file and move it back to the correct class.</td></tr>
+            <tr><td>Deleted a needed file</td><td>The application has no Undo. Recovery requires a backup or an available Windows recovery path.</td></tr>
+            <tr><td>Counts look wrong</td><td>Press Refresh and inspect nested folders with Open Folder.</td></tr>
+            <tr><td>Mosaic is empty</td><td>Check Folder, press Load Images and Refresh, and check supported image formats.</td></tr>
+            <tr><td>Run Analysis will not start</td><td>Check for a trained compatible Keras model and Labels.txt in the selected model folder.</td></tr>
+            <tr><td>Model is still poor after cleanup</td><td>Check labels, group leakage, class size and real-world variation. Do not guess labels from predictions.</td></tr>
+          </tbody></table>
+          <div class="note"><b>For a useful problem report:</b> record the model folder, class,
+            file name, clicked action, Status message and Console text.</div>
+          <h3>What Analysis does not do</h3><ul><li>It does not create a new model class that was not trained.</li><li>It does not know the technological truth better than a qualified reviewer.</li><li>It does not retrain after Move/Delete.</li><li>It does not make Delete reversible.</li><li>It does not guarantee that high confidence means a correct label.</li></ul>
+        </section>
+      </article>
+      <article id="manual-uk" class="lang-page">
+      <section id="goal">
+        <h2>1. Для чого потрібна вкладка Analysis</h2>
+        <p>Кожна папка всередині <code>SAMPLES</code> є окремим класом. Папка <code>Good</code>
+          повинна містити тільки Good, папка <code>Blight</code> — тільки Blight і так далі.
+          Модель навчається за цими labels. Якщо в папці є зображення іншого класу,
+          модель отримує неправильний навчальний приклад.</p>
+        <p>Вкладка <b>Analysis</b> допомагає:</p>
+        <ul>
+          <li>побачити, що реально лежить у кожному класі;</li>
+          <li>знайти картинку з неправильним label;</li>
+          <li>перенести перевірену картинку в правильний клас;</li>
+          <li>видалити биту, порожню або непотрібну картинку;</li>
+          <li>пропустити папку через навчену модель і знайти підозрілі predictions.</li>
+        </ul>
+        <div class="warning"><b>Дуже важливо:</b> Analysis не є чарівною кнопкою «виправити все».
+          Комп’ютер може тільки показати картинку або prediction. Остаточне рішення
+          «до якого класу вона справді належить» приймає людина, яка знає технологію.</div>
+      </section>
+
+      <section id="rules">
+        <h2>2. Золоті правила роботи з dataset</h2>
+        <table>
+          <thead><tr><th>Правило</th><th>Опис</th><th>Чому це важливо</th></tr></thead>
+          <tbody>
+            <tr><td>Один клас — одна папка</td><td>У Good не повинно бути Bad.</td><td>Інакше модель отримує суперечливий приклад.</td></tr>
+            <tr><td>Спочатку дивимось, потім переносимо</td><td>Не натискайте Move тільки тому, що prediction так сказав.</td><td>Prediction теж може бути помилковим.</td></tr>
+            <tr><td>Невпевнені картинки не вгадуємо</td><td>Якщо ви не знаєте клас — не переносіть.</td><td>Краще тимчасово залишити для експерта, ніж зіпсувати labels.</td></tr>
+            <tr><td>Delete — тільки після подвійної перевірки</td><td>Видалення фізично прибирає файл з диска.</td><td>Delete Selected не можна скасувати.</td></tr>
+            <tr><td>Пов’язані кадри тримаємо разом</td><td>Кадри однієї гранули/партії не розкидати між різними group.</td><td>Інакше test може бути штучно занадто добрим через leakage.</td></tr>
+            <tr><td>Після змін завжди Refresh</td><td>Refresh перечитує папки й counts.</td><td>Ви бачите актуальний стан, а не старий список.</td></tr>
+            <tr><td>Після виправлень — нове навчання</td><td>Модель сама не перевчиться після Move/Delete.</td><td>Зміни dataset стають відомими моделі тільки під час нового training.</td></tr>
+          </tbody>
+        </table>
+        <div class="good"><b>Найкоротша правильна формула:</b> побачив → перевірив очима →
+          вибрав правильний клас → переніс → Refresh → перевірив ще раз → тільки потім навчання.</div>
+      </section>
+
+      <section id="screen">
+        <h2>3. Що є на екрані Analysis</h2>
+        <p>На зображенні нижче жовтими прямокутними позначками зі зрізаними кутами виділені основні кнопки та області.
+          Спочатку розберіться з ними, і тільки потім змінюйте файли.</p>
+        <figure>
+          <div class="annotated">
+            <img src="docs/images/02-analysis.png" alt="Analysis з підсвіченими кнопками та областями">
+            <span class="marker" style="left:5.5%;top:4.2%">1</span>
+            <span class="marker" style="left:35%;top:4.2%">2</span>
+            <span class="marker" style="left:62%;top:4.2%">3</span>
+            <span class="marker" style="left:70.3%;top:4.2%">4</span>
+            <span class="marker" style="left:77.4%;top:4.2%">5</span>
+            <span class="marker" style="left:87.5%;top:4.2%">6</span>
+            <span class="marker" style="left:96%;top:4.2%">7</span>
+            <span class="marker" style="left:78%;top:9.3%">8</span>
+            <span class="marker" style="left:95.5%;top:9.3%">9</span>
+            <span class="marker" style="left:13%;top:18.5%">10</span>
+            <span class="marker" style="left:60%;top:18.5%">11</span>
+          </div>
+          <div class="legend">
+            <div><b>1</b><span><b>Image Source</b> — вибір задачі: папки або модель.</span></div>
+            <div><b>2</b><span><b>Folder</b> — яку папку всередині SAMPLES дивимось.</span></div>
+            <div><b>3</b><span><b>Load Images / Run Analysis</b> — показати або перевірити моделлю.</span></div>
+            <div><b>4</b><span><b>Clean</b> — очистити тільки поточний перегляд.</span></div>
+            <div><b>5</b><span><b>Delete Selected</b> — незворотно видалити вибрані файли.</span></div>
+            <div><b>6</b><span><b>Open Folder</b> — відкрити папку у Провіднику.</span></div>
+            <div><b>7</b><span><b>Refresh</b> — перечитати дерево й кількість.</span></div>
+            <div><b>8</b><span><b>Target class</b> — папка, куди переносимо.</span></div>
+            <div><b>9</b><span><b>Move to Class</b> — фізично перенести selected files.</span></div>
+            <div><b>10</b><span><b>Folder / class</b> — дерево папок і counts.</span></div>
+            <div><b>11</b><span><b>Мозаїка</b> — картинки для перегляду та виділення.</span></div>
+          </div>
+          <figcaption>Рис. 1. Analysis у режимі Load from Folders. У прикладі виділено три картинки.</figcaption>
+        </figure>
+        <div class="note"><b>Про цифри Images:</b> count у класі може рахувати файли і в
+          підпапках group. Мозаїка показує файли, які лежать безпосередньо у вибраному
+          каталозі. Тому count і кількість видимих мініатюр іноді різні — це не означає,
+          що файл продубльований.</div>
+      </section>
+
+      <section id="buttons">
+        <h2>4. Опис кожної кнопки</h2>
+        <table class="button-table">
+          <thead><tr><th>Кнопка/поле</th><th>Що вона робить</th><th>Коли натискати</th><th>Чого не робити</th></tr></thead>
+          <tbody>
+            <tr><td>Image Source</td><td>Вибирає між переглядом фізичних папок і prediction моделі.</td><td>Load from Folders — коли виправляєте dataset. Run Model Analysis — коли перевіряєте модель.</td><td>Не думати, що Run Model Analysis автоматично виправить labels.</td></tr>
+            <tr><td>Folder</td><td>Вибирає папку всередині <code>SAMPLES</code>.</td><td>Виберіть клас, який хочете переглянути або проаналізувати.</td><td>Не запускайте аналіз не тієї моделі/не тієї папки.</td></tr>
+            <tr><td>Load Images</td><td>Показує зображення з вибраної папки без запуску нейромережі.</td><td>Це головна кнопка для ручного аудиту labels.</td><td>Не плутати з Run Analysis.</td></tr>
+            <tr><td>Run Analysis</td><td>Подає зображення в навчену модель і групує їх за prediction.</td><td>Після того, як модель уже навчена і її Keras artifact знайдений.</td><td>Не приймати prediction за правду без перегляду картинки.</td></tr>
+            <tr><td>Clean</td><td>Очищує мозаїку й скидає результати поточного аналізу.</td><td>Коли хочете почати перегляд заново.</td><td>Не боятися: Clean не видаляє файли з диска.</td></tr>
+            <tr><td>Delete Selected</td><td>Видаляє всі вибрані картинки після підтвердження.</td><td>Тільки для битих, порожніх, дубльованих або безумовно непотрібних files.</td><td>Не натискати, щоб просто сховати картинку. Операцію не можна скасувати.</td></tr>
+            <tr><td>Open Folder</td><td>Відкриває поточну папку у Windows Explorer.</td><td>Перевірити вкладені group-папки, файли, імена або зробити backup.</td><td>Не змінювати файли у Провіднику і забувати натиснути Refresh.</td></tr>
+            <tr><td>Refresh</td><td>Заново читає класові папки та counts.</td><td>Після Move, Delete або ручних змін у Провіднику.</td><td>Не очікувати, що Refresh перевчить модель або створить reports.</td></tr>
+            <tr><td>Target class</td><td>Вибирає правильну папку призначення.</td><td>Перед Move to Class.</td><td>Не вибирати prediction class автоматично, якщо очі показують інше.</td></tr>
+            <tr><td>Move to Class</td><td>Фізично переносить selected files у Target class.</td><td>Коли ви перевірили кожне вибране зображення.</td><td>Не виділяти «все підряд». Наявні файли не перезаписуються, але ім’я може змінитися.</td></tr>
+            <tr><td>Folder / class</td><td>Показує класи та кількість зображень.</td><td>Клікніть клас, щоб завантажити його мініатюри.</td><td>Не вважати велику кількість автоматично ознакою доброї якості.</td></tr>
+            <tr><td>Мозаїка</td><td>Показує мініатюри й дає їх виділяти.</td><td>Клік, Ctrl, Shift або рамка.</td><td>Не переносити картинку, яку не видно або не можна ідентифікувати.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="which">
+        <h2>4.1. Analysis чи Sort by type?</h2>
+        <table>
+          <thead><tr><th>Що треба зробити</th><th>Правильний інструмент</th><th>Чому</th></tr></thead>
+          <tbody>
+            <tr><td>Виправити картинку, яка вже лежить не в тому класі</td><td><b>Analysis → Load from Folders → Move to Class</b></td><td>Людина бачить файл і сама підтверджує правильний label.</td></tr>
+            <tr><td>Знайти, де модель помиляється</td><td><b>Analysis → Run Model Analysis</b></td><td>Модель лише показує свої predictions для ручної перевірки.</td></tr>
+            <tr><td>Розкласти нові нерозмічені картинки по папках</td><td><b>Sort by type</b></td><td>Це швидке попереднє сортування за prediction.</td></tr>
+            <tr><td>Зробити labels гарантовано правильними</td><td><b>Ручний перегляд + Move to Class</b></td><td>Prediction не є експертом і може помилитися.</td></tr>
+          </tbody>
+        </table>
+        <div class="danger"><b>Не використовуйте Sort by type як остаточну правду для training dataset.</b>
+          Sort переміщує нові файли за рішенням моделі. Після нього кожну папку все
+          одно треба переглянути в Analysis і виправити помилки вручну. Оригінальний
+          dataset краще не використовувати як Source без резервної копії.</div>
+      </section>
+
+      <section id="folders">
+        <h2>5. Крок 1: перевірити папку класу</h2>
+        <ol>
+          <li>Відкрийте <b>Analysis</b>.</li>
+          <li>Встановіть <b>Image Source → Load from Folders</b>.</li>
+          <li>У списку Folder виберіть клас, наприклад <code>Good</code>.</li>
+          <li>Натисніть <b>Load Images</b>.</li>
+          <li>Подивіться на кожну мініатюру: форма, дефект, колір, фон, різкість.</li>
+          <li>Перевірте: «Якби я побачив це зображення без назви папки, до якого класу його відніс би фахівець?»</li>
+        </ol>
+        <h3>Що шукати очима</h3>
+        <table>
+          <thead><tr><th>Тип проблеми</th><th>Приклад</th><th>Дія</th></tr></thead>
+          <tbody>
+            <tr><td>Wrong label</td><td>Картинка Blight лежить у Good.</td><td>Виділити і Move to Class → Blight.</td></tr>
+            <tr><td>Битий файл</td><td>Чорний екран, файл не відкривається, неправильне розширення.</td><td>Delete Selected після перевірки у Провіднику.</td></tr>
+            <tr><td>Дубль</td><td>Те саме фізичне зображення збережено кілька разів.</td><td>Залишити один правильний файл, інші видалити тільки після перевірки group.</td></tr>
+            <tr><td>Невідомий/сумнівний label</td><td>Зображення нечітке або клас не можна визначити.</td><td>Не переносити навмання. Залишити для експерта або винести з training dataset окремим процесом.</td></tr>
+            <tr><td>Клас змішаний</td><td>У папці багато різних типів.</td><td>Виправляти малими підтвердженими групами, не виділяти всю папку одразу.</td></tr>
+          </tbody>
+        </table>
+        <div class="warning"><b>Не орієнтуйтеся тільки на ім’я файлу.</b> Ім’я <code>good_001.png</code>
+          не доводить, що зразок Good. Важливе саме зображення і правило, за яким клас
+          визначає технолог/оператор.</div>
+      </section>
+
+      <section id="select">
+        <h2>6. Крок 2: як правильно виділяти картинки</h2>
+        <table>
+          <thead><tr><th>Як виділити</th><th>Що станеться</th><th>Приклад використання</th></tr></thead>
+          <tbody>
+            <tr><td>Один клік</td><td>Вибирається одна картинка.</td><td>Одна помилка в класі.</td></tr>
+            <tr><td>Ctrl + клік</td><td>Додає окремі картинки до вибору або прибирає їх.</td><td>Три помилкові картинки, які стоять не поруч.</td></tr>
+            <tr><td>Shift + клік</td><td>Вибирає весь діапазон між першою і другою точкою.</td><td>Послідовний блок, якщо ви перевірили, що помилкові всі.</td></tr>
+            <tr><td>Рамка мишею</td><td>Вибирає мініатюри, що потрапили в прямокутник.</td><td>Швидкий відбір групи на одному екрані.</td></tr>
+          </tbody>
+        </table>
+        <h3>Як не помилитися під час виділення</h3>
+        <ol>
+          <li>Спочатку клікніть у порожньому місці, щоб прибрати старий вибір.</li>
+          <li>Виберіть одну картинку й перевірте, що вона підсвітилася.</li>
+          <li>Додавайте інші тільки після перегляду.</li>
+          <li>Подивіться на напис <b>N images selected</b>. Якщо там 20, а ви хотіли 2 — зупиніться та очистіть вибір.</li>
+          <li>Перед Move або Delete ще раз порахуйте вибрані файли.</li>
+        </ol>
+        <div class="good">Якщо сумніваєтеся, переносіть по 1–5 картинок. Повільніше — зате
+          помилка не зіпсує одразу весь клас.</div>
+      </section>
+
+      <section id="move">
+        <h2>7. Крок 3: як перенести неправильну картинку</h2>
+        <p>Перенесення — це не копіювання. Файл забирається зі старої папки й кладеться
+          у нову. Для моделі після наступного training він буде належати новому класу.</p>
+        <h3>Правильна послідовність</h3>
+        <ol>
+          <li>Load from Folders → відкрийте клас, де зараз лежить картинка.</li>
+          <li>Перегляньте зображення та переконайтеся, що label справді помилковий.</li>
+          <li>Виділіть одну або кілька підтверджених картинок.</li>
+          <li>У <b>Target class</b> виберіть клас, до якого вони справді належать.</li>
+          <li>Натисніть <b>Move to Class</b>.</li>
+          <li>У вікні підтвердження прочитайте кількість і target class.</li>
+          <li>Якщо все правильно — натисніть <b>Yes</b>. Якщо є сумнів — <b>No</b>.</li>
+          <li>Натисніть <b>Refresh</b>, відкрийте старий і новий клас, перевірте обидва.</li>
+        </ol>
+        <figure>
+          <img src="docs/images/10-move-confirm.png" alt="Підтвердження перенесення трьох картинок у Good">
+          <figcaption>Рис. 2. Підтвердження Move. Тут програма питає: перенести 3 вибрані зображення в Good? Якщо target або count неправильні — натиснути No.</figcaption>
+        </figure>
+        <table>
+          <thead><tr><th>Що відбувається</th><th>Пояснення</th></tr></thead>
+          <tbody>
+            <tr><td>Existing files will not be overwritten</td><td>Якщо в target вже є файл із таким іменем, програма не знищує старий файл.</td></tr>
+            <tr><td>Ім’я стало іншим</td><td>При конфлікті може додатися назва старого класу або номер. Це захист від перезапису.</td></tr>
+            <tr><td>Зображення зникло зі старого класу</td><td>Це правильно: воно більше не повинно рахуватися у старій папці.</td></tr>
+            <tr><td>Counts не змінилися одразу</td><td>Натисніть Refresh. Кнопка Move не є кнопкою Refresh.</td></tr>
+          </tbody>
+        </table>
+        <div class="warning"><b>Не переносіть усю папку класу в інший клас «для перевірки».</b>
+          Переносьте тільки files, про які є впевненість. Масова помилка labels може
+          зробити наступне навчання гіршим.</div>
+      </section>
+
+      <section id="delete">
+        <h2>8. Крок 4: як правильно видаляти картинки</h2>
+        <p>Видалення потрібне тільки для файлів, які не можна або не треба використовувати:
+          биті, порожні, технічні, повні дублікати або помилкові файли, які не належать
+          жодному з класів.</p>
+        <h3>Правильна послідовність</h3>
+        <ol>
+          <li>Відкрийте картинку через мозаїку або <b>Open Folder</b>.</li>
+          <li>Переконайтеся, що це не просто «незручна» картинка, а справді непотрібний файл.</li>
+          <li>Виділіть тільки файли для видалення.</li>
+          <li>Перевірте напис N images selected.</li>
+          <li>Натисніть <b>Delete Selected</b>.</li>
+          <li>У вікні підтвердження уважно прочитайте кількість.</li>
+          <li>Натисніть Yes тільки якщо готові втратити файли; No — якщо передумали.</li>
+          <li>Натисніть Refresh і переконайтеся, що count зменшився саме на потрібну кількість.</li>
+        </ol>
+        <figure>
+          <img src="docs/images/11-delete-confirm.png" alt="Підтвердження незворотного видалення двох картинок">
+          <figcaption>Рис. 3. Підтвердження Delete. Напис «This cannot be undone» означає: після Yes програма не має кнопки Undo.</figcaption>
+        </figure>
+        <div class="danger"><b>Delete Selected — не кнопка сортування.</b> Якщо картинка
+          просто лежить не в тій папці, використовуйте Move to Class. Не видаляйте її,
+          щоб потім знову створити копію.</div>
+        <table>
+          <thead><tr><th>Ситуація</th><th>Що натискати</th></tr></thead>
+          <tbody>
+            <tr><td>Картинка не в тому класі</td><td>Move to Class.</td></tr>
+            <tr><td>Картинка зламана і не відкривається</td><td>Delete Selected після перевірки.</td></tr>
+            <tr><td>Картинка сумнівна, але може бути корисною</td><td>Нічого не видаляти; передати на ручну перевірку.</td></tr>
+            <tr><td>Хочеться прибрати картинку тільки з екрана</td><td>Clean або вибрати інший клас. Delete не використовувати.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="model">
+        <h2>9. Run Model Analysis: як шукати помилки за prediction</h2>
+        <figure>
+          <img src="docs/images/03-analysis-model.png" alt="Run Model Analysis з prediction групами та confidence">
+          <figcaption>Рис. 4. Приклад Run Model Analysis. Вузли Blight, Good, Mouldy — це класи, які передбачила модель; confidence видно під мініатюрою. Розкладка на знімку ілюстраційна.</figcaption>
+        </figure>
+        <h3>Як запустити</h3>
+        <ol>
+          <li>У Image Source виберіть <b>Run Model Analysis</b>.</li>
+          <li>Виберіть одну папку, наприклад <code>SAMPLES/Good</code>.</li>
+          <li>Натисніть <b>Run Analysis</b>.</li>
+          <li>Зачекайте завершення. Під час роботи статус показує progress.</li>
+          <li>Клікніть prediction-клас у дереві.</li>
+          <li>Перегляньте картинки, які модель поклала в цей prediction bucket.</li>
+        </ol>
+        <h3>Як розуміти confidence</h3>
+        <table>
+          <thead><tr><th>Confidence</th><th>Що це означає</th><th>Дія</th></tr></thead>
+          <tbody>
+            <tr><td>Висока</td><td>Модель сильно схиляється до класу.</td><td>Все одно перевірити очима, бо висока впевненість може бути помилковою.</td></tr>
+            <tr><td>Середня</td><td>Класи схожі або приклад незвичний.</td><td>Обов’язково віддати на ручний огляд.</td></tr>
+            <tr><td>Низька</td><td>Модель не знає, що робити.</td><td>Не переносити автоматично; перевірити label і якість зображення.</td></tr>
+          </tbody>
+        </table>
+        <div class="warning"><b>Prediction — це підказка, не команда.</b> Правильний спосіб:
+          побачити підозріле prediction → відкрити картинку → порівняти з правилами класу
+          → тільки після цього Move to Class.</div>
+        <h3>Чому Analysis може показати неправильний prediction</h3>
+        <ul>
+          <li>в training dataset були помилкові labels;</li>
+          <li>в train і test потрапили пов’язані кадри або дублікати;</li>
+          <li>класів недостатньо або вони дуже схожі;</li>
+          <li>картинка має інше освітлення, фон, масштаб чи якість;</li>
+          <li>модель ще не навчена достатньо або вибрана не та model folder.</li>
+        </ul>
+      </section>
+
+      <section id="improve">
+        <h2>10. Правильний цикл вдосконалення dataset</h2>
+        <p>Ось безпечний цикл. Не перескакуйте через кроки.</p>
+        <ol>
+          <li><b>Зробити копію.</b> Перед масовим Move/Delete збережіть резервну копію папки SAMPLES.</li>
+          <li><b>Перевірити структуру.</b> Один клас = одна папка; знайти пусті, биті й зайві файли.</li>
+          <li><b>Переглянути клас за класом.</b> Load from Folders, не все одразу.</li>
+          <li><b>Виправити очевидні labels.</b> Виділяти маленькими групами, Move to Class.</li>
+          <li><b>Видалити лише безумовне сміття.</b> Delete Selected після подвійної перевірки.</li>
+          <li><b>Натиснути Refresh.</b> Перевірити counts старого і нового класу.</li>
+          <li><b>Запустити Run Model Analysis.</b> Знайти місця, де модель плутається.</li>
+          <li><b>Не виправляти механічно всі predictions.</b> Кожну підозрілу картинку перевірити людиною.</li>
+          <li><b>Повторити Refresh.</b> Переконатися, що в dataset немає помилкового повернення файлів.</li>
+          <li><b>Запустити нове навчання.</b> Стара модель не змінюється від одного Move.</li>
+          <li><b>Перевірити Reports.</b> Особливо confusion matrix, recall кожного класу та незалежний test.</li>
+        </ol>
+        <div class="callout">
+          <div><h4>Картинку треба перемістити</h4><p>Вона правильна, але лежить у неправильній папці. <b>Move to Class</b>.</p></div>
+          <div><h4>Картинку треба видалити</h4><p>Вона битa, порожня, технічна або зайвий повний дубль. <b>Delete Selected</b>.</p></div>
+          <div><h4>Картинку треба залишити</h4><p>Вона якісна, але ви не впевнені в класі. Не вгадувати.</p></div>
+          <div><h4>Картинку треба перевірити моделлю</h4><p>Хочете знайти слабкі місця навченого classifier. <b>Run Model Analysis</b>.</p></div>
+        </div>
+      </section>
+
+      <section id="wrong">
+        <h2>11. Що правильно, а що неправильно</h2>
+        <table>
+          <thead><tr><th>Правильно</th><th>Неправильно</th></tr></thead>
+          <tbody>
+            <tr><td>Переносити картинку після перевірки очима.</td><td>Переносити всі predictions із confidence 60% автоматично.</td></tr>
+            <tr><td>Delete тільки битих або безумовно зайвих files.</td><td>Видаляти складні картинки, бо вони «псують accuracy».</td></tr>
+            <tr><td>Використовувати Move, коли клас неправильний.</td><td>Використовувати Delete, а потім шукати файл у кошику.</td></tr>
+            <tr><td>Після кожної серії змін натискати Refresh.</td><td>Дивитися на старі counts і думати, що вони актуальні.</td></tr>
+            <tr><td>Тримати кадри однієї гранули/партії в одній group.</td><td>Розкидати серію кадрів випадково між train/test.</td></tr>
+            <tr><td>Порівнювати всі класи за однаковими правилами.</td><td>Називати клас за фоном, датою або випадковою назвою файлу.</td></tr>
+            <tr><td>Зберігати резервну копію перед масовими змінами.</td><td>Масово натискати Yes без можливості відновлення.</td></tr>
+            <tr><td>Після очищення dataset запускати нове training.</td><td>Очікувати, що стара model.onnx сама «дізнається» про переміщення.</td></tr>
+          </tbody>
+        </table>
+        <h3>Особливо небезпечні помилки</h3>
+        <ul>
+          <li><b>Видалити не ті файли:</b> вікно підтвердження не знає, чи правильний ваш вибір.</li>
+          <li><b>Перенести все в один клас:</b> counts можуть виглядати добре, але модель втратить різницю між labels.</li>
+          <li><b>Навчати на prediction без людини:</b> модель може сама поширити власну помилку на весь dataset.</li>
+          <li><b>Підбирати labels під бажану цифру:</b> треба виправляти правду, а не підганяти dataset під accuracy.</li>
+          <li><b>Змішати дублікати:</b> test стане несправедливо легким і покаже цифру, якій не можна довіряти.</li>
+        </ul>
+      </section>
+
+      <section id="check">
+        <h2>12. Фінальний checklist перед новим training</h2>
+        <ul class="checklist">
+          <li>У <code>SAMPLES</code> кожен клас має окрему папку.</li>
+          <li>У жодному класі немає очевидно неправильних labels.</li>
+          <li>Биті та порожні файли прибрані або винесені на перевірку.</li>
+          <li>Пов’язані кадри одного об’єкта/партії не розділені між group.</li>
+          <li>Кожен клас має достатньо різних фізичних об’єктів, а не тільки копії.</li>
+          <li>Після останнього Move/Delete натиснуто Refresh.</li>
+          <li>Старий клас зменшився, target class збільшився очікувано.</li>
+          <li>Зроблено backup або збережено список змін.</li>
+          <li>Вибраний правильний model folder і правильний Labels.txt.</li>
+          <li>Після очищення dataset запущено нове training.</li>
+          <li>Після training перевірено незалежний test, recall і confusion matrix.</li>
+        </ul>
+        <div class="good"><b>Готово до training</b> тільки коли на кожне питання ви можете
+          відповісти «так». Якщо хоча б на одне «ні» — спочатку виправте dataset.</div>
+      </section>
+
+      <section id="problems">
+        <h2>13. Якщо зробили помилку</h2>
+        <table>
+          <thead><tr><th>Помилка</th><th>Що робити</th></tr></thead>
+          <tbody>
+            <tr><td>Натиснули No у Move</td><td>Нічого страшного. Повторіть вибір і підтвердіть, коли будете впевнені.</td></tr>
+            <tr><td>Перенесли не в той клас</td><td>Відкрийте target class, знайдіть файл, перенесіть назад у правильний клас.</td></tr>
+            <tr><td>Натиснули Delete для потрібного файла</td><td>Програма не має Undo. Відновлення можливе тільки з резервної копії або кошика Windows, якщо файл потрапив туди вашим способом.</td></tr>
+            <tr><td>Counts не відповідають очікуванню</td><td>Натисніть Refresh, перевірте вкладені папки через Open Folder.</td></tr>
+            <tr><td>Мозаїка порожня</td><td>Перевірте Folder, натисніть Load Images, Refresh і формат файлів.</td></tr>
+            <tr><td>Run Analysis не запускається</td><td>Перевірте, що є навчена Keras-модель і Labels.txt у вибраній model folder.</td></tr>
+            <tr><td>Модель часто помиляється після очищення</td><td>Не переносити картинки навмання. Перевірити labels, group leakage, кількість і різноманітність реальних об’єктів.</td></tr>
+          </tbody>
+        </table>
+        <div class="note"><b>Для звіту про проблему:</b> запишіть назву model folder,
+          клас, ім’я файла, дію, яку натиснули, повідомлення Status і текст із Console.
+          Це набагато корисніше, ніж просто сказати «Analysis не працює».</div>
+        <h3>Що Analysis не робить</h3>
+        <ul>
+          <li>не створює новий клас, якого не було під час training;</li>
+          <li>не визначає технологічну правду краще за спеціаліста;</li>
+          <li>не перевчає модель після переміщення files;</li>
+          <li>не робить Delete оборотним;</li>
+          <li>не гарантує, що висока confidence означає правильний label.</li>
+        </ul>
+      </section>
+      </article>
+    </main>
+  </div>
+  <footer id="page-footer">ML MicrOptik · Analysis operator guide</footer>
+  <script>
+    function setLanguage(language) {
+      const english = language === 'en';
+      document.documentElement.lang = language;
+      document.getElementById('manual-en').classList.toggle('active', english);
+      document.getElementById('manual-uk').classList.toggle('active', !english);
+      document.getElementById('nav-en').hidden = !english;
+      document.getElementById('nav-uk').hidden = english;
+      document.getElementById('en-button').classList.toggle('active', english);
+      document.getElementById('uk-button').classList.toggle('active', !english);
+      document.getElementById('page-title').textContent = english
+        ? 'ML MicrOptik — Analysis: operator guide'
+        : 'ML MicrOptik — Analysis: інструкція оператора';
+      document.getElementById('page-subtitle').textContent = english
+        ? 'Detailed instructions · 12.09.2026'
+        : 'Детальна інструкція · 12.09.2026';
+      document.getElementById('page-footer').textContent = english
+        ? 'ML MicrOptik · Analysis operator guide'
+        : 'ML MicrOptik · окрема інструкція для очищення та покращення dataset через Analysis';
+      window.scrollTo({top: 0, behavior: 'smooth'});
+    }
+  </script>
+</body>
+</html>

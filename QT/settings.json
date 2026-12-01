@@ -1,0 +1,28 @@
+{
+  "models_root": "E:/Storage/DataSet_BEANS/DataSet",
+  "dataset_path": "E:\\Storage\\DataSet_BEANS\\DataSet\\WB_UA_P3",
+  "settings": {
+    "TrainingMode": "normal",
+    "Initialization": "From Scratch",
+    "Epochs": 5,
+    "BatchSize": 250,
+    "ImgDim": 100,
+    "SplitMode": "stratified_random",
+    "ValidSplit": "0.1",
+    "TestSplit": "0.1",
+    "UseValidationPath": false,
+    "ValidationPath": "",
+    "UseTestPath": false,
+    "TestPath": "",
+    "UseSharedValidationTestPath": false,
+    "Colour": "RGB",
+    "ChooseModeMl": "ModelBEANS",
+    "AutoConfidence": 70,
+    "AutoEpochs": 4,
+    "AutoMaxCycles": 5,
+    "AutoTargetVal": 99,
+    "AutoMinMoved": 0,
+    "AutoPatience": 2,
+    "_TrainingAccessPasswordHash": "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4"
+  }
+}

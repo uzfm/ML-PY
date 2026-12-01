@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 import argparse
+import ctypes
 import hashlib
+import html
+import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -10,8 +14,7 @@ from pathlib import Path
 FROZEN = bool(getattr(sys, "frozen", False))
 QT_DIR = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent
 ROOT = QT_DIR if FROZEN else QT_DIR.parent
-PROJECT_DIR = ROOT / "my_project"
-for path in (ROOT, PROJECT_DIR):
+for path in (QT_DIR, ROOT):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
@@ -22,26 +25,37 @@ if sys.stderr is None:
     sys.stderr = open(os.devnull, "w", encoding="utf-8")
     sys.__stderr__ = sys.stderr
 
-import app as backend
+# Load Qt before TensorFlow. TensorFlow 2.10 and PyQt6 ship native DLLs
+# with overlapping dependencies; importing backend first can make QtCore.dll
+# fail with "The specified procedure could not be found" on Windows.
+from PyQt6.QtCore import QUrl, Qt, QTimer
 
-# PyInstaller imports the backend from its internal bundle. Keep user-changing
-# settings and logs beside the installed EXE, where they remain writable and
-# survive application upgrades.
+import backend
+
+# Keep user-changing settings and logs beside the Qt executable, where they
+# remain writable and survive application upgrades.
 if FROZEN:
-    backend.BASE_DIR = PROJECT_DIR
-    backend.PARENT_DIR = ROOT
+    backend.BASE_DIR = QT_DIR
+    backend.PARENT_DIR = QT_DIR
     backend.APP_ROOT = ROOT
-    backend.SETTINGS_PATH = PROJECT_DIR / "settings.json"
-    backend.LOG_PATH = PROJECT_DIR / "app.log"
-    backend.INDEX_PATH = PROJECT_DIR / "index.html"
-    backend.HELP_PATH = PROJECT_DIR / "help.html"
+    backend.SETTINGS_PATH = QT_DIR / "settings.json"
+    backend.LOG_PATH = QT_DIR / "app.log"
 import qdarktheme
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
-from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QIcon, QPixmap
+from PyQt6.QtGui import (
+    QBrush,
+    QColor,
+    QDesktopServices,
+    QDoubleValidator,
+    QIcon,
+    QIntValidator,
+    QPixmap,
+)
 from PyQt6.QtWidgets import (
     QApplication,
+    QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QDialog,
     QFileDialog,
@@ -49,6 +63,7 @@ from PyQt6.QtWidgets import (
     QFrame,
     QGridLayout,
     QGroupBox,
+    QHeaderView,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -59,11 +74,13 @@ from PyQt6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QScrollArea,
+    QSpinBox,
     QStackedWidget,
     QSizePolicy,
     QSplitter,
     QTabWidget,
     QTextEdit,
+    QTextBrowser,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -101,6 +118,25 @@ QPushButton#primary {
     background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #4cc9f0,stop:1 #7c3aed);
 }
 QPushButton#primary:hover { background: #63d5f5; }
+QPushButton:disabled {
+    color: #68707a;
+    background: #242a31;
+    border: 1px solid #343b44;
+}
+QPushButton#primary:disabled {
+    color: #727a84;
+    background: #292f36;
+    border: 1px solid #3a424c;
+}
+QToolTip {
+    color: #ffffff;
+    background-color: #101820;
+    border: 2px solid #4cc9f0;
+    border-radius: 8px;
+    padding: 14px;
+    font-size: 17px;
+    font-weight: 600;
+}
 QTabWidget::pane {
     border: 1px solid rgba(255, 255, 255, 24);
     border-radius: 0 0 12px 12px;
@@ -131,710 +167,68 @@ QLabel#metric {
 """
 
 
+BATCH_SIZE_OPTIONS = [
+    str(value)
+    for value in range(250, 4001, 250)
+]
+
+IMAGE_DIMENSION_OPTIONS = [
+    str(value)
+    for value in (32, 64, 100, 160, 200, 256)
+]
+
+
 FIELD_SPECS = [
-    ("TrainingMode", "Training Mode", "combo", ["quick", "normal", "accurate", "user"]),
+    ("TrainingMode", "Training Mode", "combo", ["quick", "normal", "accurate"]),
+    (
+        "Initialization",
+        "New Model Initialization",
+        "combo",
+        ["From Scratch", "Pretrained + Fine-tuning"],
+    ),
     ("Epochs", "Epochs", "text", None),
-    ("BatchSize", "BatchSize", "text", None),
-    ("ImgDim", "ImgDim", "text", None),
-    ("ValidSplit", "ValidSplit", "text", None),
+    ("BatchSize", "BatchSize", "combo", BATCH_SIZE_OPTIONS),
+    ("ImgDim", "ImgDim", "combo", IMAGE_DIMENSION_OPTIONS),
+    (
+        "SplitMode",
+        "Split Mode",
+        "combo",
+        ["stratified_random", "external_paths"],
+    ),
+    ("ValidSplit", "Validation/Test split", "text", None),
+    ("TestSplit", "TestSplit (automatic)", "text", None),
     ("Colour", "Colour", "combo", ["RGB", "GRAY"]),
-    ("ChooseModeMl", "ChooseModeMl", "combo", ["FastCNN", "BalancedCNN", "ComplexCNN"]),
-    ("Device", "Device", "text", None),
-    ("LearningRate", "LearningRate", "text", None),
-    ("WeightDecay", "WeightDecay", "text", None),
-    ("DropoutRate1", "Dropout1", "text", None),
-    ("DropoutRate2", "Dropout2", "text", None),
-    ("DropoutRate3", "Dropout3", "text", None),
-    ("L2Regularization", "L2", "text", None),
-    ("MonitorMetric", "MonitorMetric", "combo", ["val_loss", "val_accuracy"]),
-    ("EarlyStoppingPatience", "EarlyPatience", "text", None),
-    ("ReduceLRPatience", "ReducePatience", "text", None),
-    ("ReduceLRFactor", "ReduceFactor", "text", None),
-    ("SaveBestOnly", "SaveBestOnly", "combo", ["True", "False"]),
-    ("RestoreBestWeights", "RestoreBestWeights", "combo", ["True", "False"]),
-    ("UseEfficientLoader", "UseEfficientLoader", "combo", ["True", "False"]),
-    ("MaxBatchSize", "MaxBatchSize", "text", None),
-    ("MaxImagesPerClass", "MaxImagesPerClass", "text", None),
-    ("EfficientLoaderMinTotal", "EfficientMinTotal", "text", None),
-    ("EfficientLoaderMinClass", "EfficientMinClass", "text", None),
-    ("AutoBatchSizeThreshold", "AutoBatchThreshold", "text", None),
-    ("UseMetricLearning", "UseMetricLearning", "combo", ["False", "True"]),
-    ("MetricLearningType", "MetricType", "combo", ["triplet", "center", "combined"]),
-    ("EmbeddingDim", "EmbeddingDim", "text", None),
-    ("TripletMargin", "TripletMargin", "text", None),
-    ("CenterLossAlpha", "CenterAlpha", "text", None),
-    ("CenterLossFactor", "CenterFactor", "text", None),
+    (
+        "ChooseModeMl",
+        "ChooseModeMl",
+        "combo",
+        [
+            "FastCNN",
+            "BalancedCNN",
+            "ComplexCNN",
+            "MobileNetV4",
+            "ConvNeXt-Atto",
+            "EfficientNet-B0",
+            "ResNet18",
+            "ModelBEANS",
+        ],
+    ),
+    ("WeightSource", "ModelBEANS weights file", "text", None),
 ]
 
 INTEGER_FIELDS = {
-    "Epochs", "BatchSize", "ImgDim", "EarlyStoppingPatience", "ReduceLRPatience",
-    "MaxBatchSize", "MaxImagesPerClass", "EfficientLoaderMinTotal",
-    "EfficientLoaderMinClass", "AutoBatchSizeThreshold", "EmbeddingDim",
+    "Epochs", "BatchSize", "ImgDim",
+}
+FLOAT_FIELD_RANGES = {
+    "ValidSplit": (0.000001, 0.499999),
+    "TestSplit": (0.000001, 0.499999),
 }
 ROLE_PATH = int(Qt.ItemDataRole.UserRole)
 ROLE_KIND = ROLE_PATH + 1
 MASTER_TRAINING_PASSWORD = "1304"
 TRAINING_PASSWORD_HASH_KEY = "_TrainingAccessPasswordHash"
 
-PRESETS = {
-    "quick": {
-        "LearningRate": "0.0012", "WeightDecay": "0.0001", "DropoutRate1": "0.10",
-        "DropoutRate2": "0.20", "DropoutRate3": "0.25", "L2Regularization": "0.0001",
-        "EarlyStoppingPatience": 5, "ReduceLRPatience": 2, "ReduceLRFactor": "0.35",
-        "MaxBatchSize": 96, "EfficientLoaderMinTotal": 3000,
-        "EfficientLoaderMinClass": 200, "AutoBatchSizeThreshold": 5000,
-    },
-    "normal": {
-        "LearningRate": "0.0008", "WeightDecay": "0.001", "DropoutRate1": "0.20",
-        "DropoutRate2": "0.30", "DropoutRate3": "0.35", "L2Regularization": "0.0005",
-        "EarlyStoppingPatience": 8, "ReduceLRPatience": 4, "ReduceLRFactor": "0.5",
-        "MaxBatchSize": 80, "EfficientLoaderMinTotal": 6000,
-        "EfficientLoaderMinClass": 350, "AutoBatchSizeThreshold": 8000,
-    },
-    "accurate": {
-        "LearningRate": "0.00035", "WeightDecay": "0.0003", "DropoutRate1": "0.15",
-        "DropoutRate2": "0.25", "DropoutRate3": "0.30", "L2Regularization": "0.0005",
-        "EarlyStoppingPatience": 12, "ReduceLRPatience": 6, "ReduceLRFactor": "0.4",
-        "MaxBatchSize": 64, "EfficientLoaderMinTotal": 10000,
-        "EfficientLoaderMinClass": 600, "AutoBatchSizeThreshold": 12000,
-    },
-}
-
-# One shared field registry keeps the English and Ukrainian Training help in
-# lockstep. Every FIELD_SPECS key must have one entry here.
-TRAINING_FIELD_HELP = [
-    (1, "TrainingMode", "quick / normal / accurate / user. A preset rewrites selected tuning fields; user preserves manual values.", "quick / normal / accurate / user. Пресет змінює частину параметрів; user зберігає ручні значення."),
-    (1, "Epochs", "Maximum full dataset passes. More epochs do not guarantee better quality because EarlyStopping may stop earlier. Test: 5–20; normal: 50–150 while validation improves.", "Максимальна кількість повних проходів по датасету. Більше епох не гарантує кращу якість, бо EarlyStopping може завершити раніше. Тест: 5–20; робоче навчання: 50–150, поки validation покращується."),
-    (1, "BatchSize", "Images per optimizer step. 8–32 is a safe start; larger values need more VRAM and may change generalization.", "Кількість зображень на один крок оптимізатора. Безпечний старт 8–32; більше значення потребує більше VRAM і може змінити узагальнення."),
-    (1, "ImgDim", "Square input size. 64–128 is typical. Larger values keep detail but increase time/VRAM. Changing it makes an existing model structurally incompatible.", "Квадратний розмір входу. Типово 64–128. Більше зберігає деталі, але збільшує час і VRAM. Зміна робить стару модель структурно несумісною."),
-    (1, "ValidSplit", "Validation fraction from 0 to 1; normally 0.1–0.2. Too small is noisy; too large removes training data. Similar packets from one source can still inflate validation.", "Частка validation від 0 до 1; зазвичай 0.1–0.2. Замала дає шумну оцінку, завелика забирає train-дані. Схожі пакети одного зразка все одно можуть завищити validation."),
-    (1, "Colour", "RGB or GRAY. RGB keeps color; GRAY uses one channel. Changing it changes the model input structure.", "RGB або GRAY. RGB зберігає колір, GRAY використовує один канал. Зміна міняє структуру входу моделі."),
-    (1, "ChooseModeMl", "FastCNN / BalancedCNN / ComplexCNN. Controls architecture capacity and compatibility. Start with BalancedCNN.", "FastCNN / BalancedCNN / ComplexCNN. Визначає складність і сумісність архітектури. Починайте з BalancedCNN."),
-    (1, "Device", "Export/backend target identifier. Keep C2S10 unless the deployment pipeline explicitly requires another target.", "Ідентифікатор цілі backend/export. Залишайте C2S10, якщо система розгортання явно не потребує іншої цілі."),
-    (2, "LearningRate", "Optimizer step size. Start near 0.0005; 0.001 learns faster but may oscillate; 0.0001 is safer for fine-tuning. Too low can look like no learning.", "Крок оптимізатора. Старт близько 0.0005; 0.001 швидше, але може коливатись; 0.0001 безпечніше для донавчання. Замале значення виглядає як відсутність навчання."),
-    (2, "WeightDecay", "Optimizer weight penalty, typically 0.0001–0.001. It reduces memorization; excessive values suppress useful weights and cause underfitting.", "Штраф ваг оптимізатора, типово 0.0001–0.001. Зменшує запам'ятовування; завелике значення пригнічує корисні ваги й викликає недонавчання."),
-    (2, "DropoutRate1", "Drop fraction in the first configured block, range 0–1. Start 0.1–0.3. Higher values weaken early feature learning.", "Частка вимкнення у першому блоці, діапазон 0–1. Старт 0.1–0.3. Більше значення послаблює навчання базових ознак."),
-    (2, "DropoutRate2", "Drop fraction in the middle configured block, range 0–1. Start 0.2–0.4.", "Частка вимкнення у середньому блоці, діапазон 0–1. Старт 0.2–0.4."),
-    (2, "DropoutRate3", "Drop fraction in the last configured block, range 0–1. Start 0.3–0.5. Excessive dropout can prevent convergence.", "Частка вимкнення в останньому блоці, діапазон 0–1. Старт 0.3–0.5. Завеликий dropout може не дати моделі зійтися."),
-    (2, "L2Regularization", "Squared-weight penalty, typically 0.0001–0.001. It combines with WeightDecay, so high values in both can over-regularize the model.", "Квадратичний штраф ваг, типово 0.0001–0.001. Працює разом із WeightDecay, тому великі значення обох можуть надмірно послабити модель."),
-    (3, "MonitorMetric", "val_loss or val_accuracy. This single metric controls checkpoint selection, learning-rate reduction and EarlyStopping. val_loss is normally more sensitive.", "val_loss або val_accuracy. Саме ця метрика керує checkpoint, зменшенням learning rate та EarlyStopping. val_loss зазвичай чутливіша."),
-    (3, "EarlyStoppingPatience", "EPOCHS WITHOUT MonitorMetric IMPROVEMENT BEFORE TRAINING STOPS. 0–2 can terminate on ordinary noise; start with 8–15, or 20+ for slow metric learning.", "КІЛЬКІСТЬ ЕПОХ БЕЗ ПОКРАЩЕННЯ MonitorMetric ДО ДОСТРОКОВОЇ ЗУПИНКИ. Значення 0–2 може зупинити навчання через звичайний шум; починайте з 8–15, для повільного metric learning — 20+."),
-    (3, "ReduceLRPatience", "Epochs without improvement before reducing LearningRate. Normally 3–6 and lower than EarlyStoppingPatience so the model gets time at the reduced rate.", "Епохи без покращення до зменшення LearningRate. Зазвичай 3–6 і менше за EarlyStoppingPatience, щоб модель встигла попрацювати зі зниженим LR."),
-    (3, "ReduceLRFactor", "Multiplier applied to LearningRate after a plateau; must be between 0 and 1. 0.5 halves LR; 0.2 is aggressive.", "Множник LearningRate після плато; має бути між 0 та 1. 0.5 ділить LR навпіл; 0.2 — агресивне зменшення."),
-    (3, "SaveBestOnly", "True / False. True keeps only the best checkpoint according to MonitorMetric and prevents a worse later epoch replacing it.", "True / False. True зберігає тільки найкращий checkpoint за MonitorMetric і не дає гіршій пізній епосі його замінити."),
-    (3, "RestoreBestWeights", "True / False. True restores the best monitored epoch after training or EarlyStopping instead of retaining the last epoch.", "True / False. True після завершення або EarlyStopping повертає ваги найкращої контрольованої епохи, а не останньої."),
-    (4, "UseEfficientLoader", "True / False. Enables the large-dataset loading path when configured thresholds are exceeded.", "True / False. Дозволяє режим завантаження великих датасетів після перевищення налаштованих порогів."),
-    (4, "MaxBatchSize", "Upper limit for automatic batch growth. Typical 32–64; lower it after VRAM errors.", "Верхня межа автоматичного збільшення batch. Типово 32–64; зменшуйте після помилок VRAM."),
-    (4, "MaxImagesPerClass", "Maximum loaded images per class. 0 means unlimited. A nonzero value changes the real training data and may hide class imbalance.", "Максимум завантажених зображень одного класу. 0 — без обмеження. Ненульове значення змінює реальні train-дані й може приховати дисбаланс."),
-    (4, "EfficientLoaderMinTotal", "Total-image threshold that allows the efficient loader. Keep below the expected dataset size if you want it to activate.", "Поріг загальної кількості зображень для efficient loader. Він має бути нижчим за розмір датасету, якщо режим повинен активуватись."),
-    (4, "EfficientLoaderMinClass", "Largest-class image threshold that can activate the efficient loader.", "Поріг кількості зображень у найбільшому класі, який може активувати efficient loader."),
-    (4, "AutoBatchSizeThreshold", "Total-image threshold for automatic BatchSize increase, capped by MaxBatchSize.", "Поріг загальної кількості зображень для автоматичного збільшення BatchSize, обмеженого MaxBatchSize."),
-    (5, "UseMetricLearning", "False / True. Enables embedding-oriented behavior. Turn it on only when distances and cluster separation are required.", "False / True. Вмикає навчання embedding. Використовуйте лише коли потрібні відстані та розділення кластерів."),
-    (5, "MetricLearningType", "triplet / center / combined. Selects the embedding objective. combined uses both mechanisms and is harder to tune.", "triplet / center / combined. Вибирає ціль embedding. combined поєднує обидва механізми й складніше налаштовується."),
-    (5, "EmbeddingDim", "Embedding vector length. Start with 64 or 128; 256 costs more memory and can be harder to separate.", "Довжина embedding-вектора. Починайте з 64 або 128; 256 потребує більше пам'яті й може гірше розділятися."),
-    (5, "TripletMargin", "Required positive-negative distance gap. Start 0.5; practical range 0.2–1.0. Too high can leave many unsatisfied triplets.", "Потрібний розрив між positive і negative. Старт 0.5; практичний діапазон 0.2–1.0. Завелике значення залишає багато невиконаних triplet-умов."),
-    (5, "CenterLossAlpha", "Class-center update rate, range 0–1. Start 0.5. High values move centers abruptly and can destabilize embeddings.", "Швидкість оновлення центрів класів, діапазон 0–1. Старт 0.5. Велике значення різко рухає центри й може дестабілізувати embedding."),
-    (5, "CenterLossFactor", "Center-loss contribution to total loss. Start near 0.003. Too high may collapse features around centers and hurt classification.", "Внесок center loss у загальну функцію втрат. Старт близько 0.003. Завелике значення може стягнути ознаки до центрів і погіршити класифікацію."),
-]
-
-
-def training_help_html(language: str) -> str:
-    ukrainian = language == "Українська"
-    titles = {
-        1: "Пріоритет 1 — дані та сумісність" if ukrainian else "Priority 1 — data and compatibility",
-        2: "Пріоритет 2 — оптимізація та регуляризація" if ukrainian else "Priority 2 — optimization and regularization",
-        3: "Пріоритет 3 — контроль і завершення" if ukrainian else "Priority 3 — control and termination",
-        4: "Пріоритет 4 — завантаження та пам'ять" if ukrainian else "Priority 4 — loading and memory",
-        5: "Пріоритет 5 — metric learning" if ukrainian else "Priority 5 — metric learning",
-    }
-    intro = (
-        "Усі 32 поля вкладки Training. Значення в інтерфейсі та settings.json мають однакові назви."
-        if ukrainian else
-        "All 32 fields from the Training tab. UI and settings.json use the same keys."
-    )
-    warning = (
-        "УВАГА: EarlyStoppingPatience може завершити навчання раніше за Epochs. "
-        "MonitorMetric визначає, що вважається покращенням. ReduceLRPatience має бути меншим, "
-        "щоб модель встигла навчатись зі зниженим LearningRate."
-        if ukrainian else
-        "WARNING: EarlyStoppingPatience can end training before Epochs. MonitorMetric defines improvement. "
-        "ReduceLRPatience should be lower so the model can train at the reduced LearningRate."
-    )
-    parts = [
-        "<html><body style='font-family:Segoe UI;color:#e6edf3;background:#070a0e'>",
-        f"<p>{intro}</p>",
-        f"<div style='border:2px solid #ff4d4f;background:#351316;color:#ff8a80;padding:12px;font-weight:800'>{warning}</div>",
-    ]
-    current = None
-    for priority, key, english, ukrainian_text in TRAINING_FIELD_HELP:
-        if priority != current:
-            current = priority
-            parts.append(f"<h2 style='color:#4cc9f0;margin-top:22px'>{titles[priority]}</h2>")
-        text = ukrainian_text if ukrainian else english
-        danger = key == "EarlyStoppingPatience"
-        style = "border:2px solid #ff4d4f;background:#351316;color:#ff8a80" if danger else "border:1px solid #30363d;background:#161b22"
-        parts.append(f"<div style='{style};padding:10px;margin:7px 0'><b>{key}</b><br>{text}</div>")
-    parts.append("</body></html>")
-    return "".join(parts)
-
-HELP_SECTIONS = {
-    "English": [
-        ("All Training Fields", "__TRAINING_FIELDS__"),
-        ("Quick Start", """QUICK START
-
-1. Click “Select Model Folder” and choose the model root directory.
-2. Verify that the root contains a SAMPLES folder with one subfolder per class.
-3. Select a Training Mode or enter Custom values.
-4. Click “Save”. This writes all values to my_project/settings.json.
-5. Set Epochs. The Training tab is last; its advanced fields require a password.
-6. Click “Start Trainer” below the progress bar in the left panel.
-7. Watch status, ETA, epoch, progress, loss and accuracy in the left panel.
-8. Use the first tab, Analysis, to load source images or run model prediction.
-9. Open Charts for training curves and Analysis Reports for generated PNG files.
-10. Use Console when an operation fails or appears to stop.
-
-Recommended first run:
-• Training Mode: normal
-• Epochs: 5
-• BatchSize: 16 or 32
-• ImgDim: 100
-• ValidSplit: 0.1
-• LearningRate: 0.0005
-
-"""),
-        ("Model Folder", """MODEL FOLDER AND FILE STRUCTURE
-
-“Select Model Folder” selects the project/model root, not an individual class.
-“Save” stores the selected path and every training value in settings.json.
-
-Expected structure:
-ModelRoot/
-  SAMPLES/
-    ClassA/
-      image_001.png
-    ClassB/
-      image_002.png
-  model.keras
-  best_model.keras
-  Settings.txt
-  feature_analysis/
-  metric_learning_analysis/
-
-SAMPLES is required for training and folder-based analysis.
-Each direct subfolder of SAMPLES is treated as one class. Folder names become
-class labels, so use stable, unique names.
-
-model.keras is the main saved model. If it exists and its input size, color mode,
-class count and architecture match, training may continue from it.
-
-best_model.keras is the best checkpoint selected by the monitored validation
-metric. Settings.txt contains a human-readable training summary.
-
-feature_analysis and metric_learning_analysis contain PNG reports displayed in
-Analysis Reports.
-
-Common mistakes:
-• selecting SAMPLES instead of ModelRoot;
-• placing images directly in SAMPLES without class subfolders;
-• changing ImgDim, Colour or class count while reusing an incompatible model;
-• renaming class folders after a model was trained."""),
-        ("Training", """TRAINING WORKFLOW
-
-Training Mode:
-• quick — fast experiments, lighter regularization, higher learning rate;
-• normal — balanced default for most datasets;
-• accurate — slower tuning with more patience;
-• user — preserves and uses every manually entered value.
-
-The Training tab is the last tab. While it is locked, only Epochs remains
-editable. Enter the administrator or saved custom password and press “Unlock”
-to edit the advanced fields or use “Release Model”. “Lock” protects them again.
-After unlocking, press “Change Password”, enter the new password twice and
-press “Save”. The custom password is stored as a hash, not readable text.
-
-“Start Trainer” is on the left, directly below the progress bar. It first saves
-the current values, then starts training in a background Python thread. The
-interface remains responsive and the operator can change Epochs without
-unlocking the advanced fields.
-
-Left panel indicators:
-• Status — current backend state or final error.
-• Progress bar / Progress % — completed portion of the current operation.
-• ETA — estimated remaining time based on recent epochs.
-• Epoch — current epoch and total epochs.
-• Loss — training objective; normally trends downward.
-• Train Class Acc — classification accuracy on training samples.
-• Val Loss — loss on held-out validation samples.
-• Val Class Acc — validation classification accuracy.
-• Quality — summary derived from available model/analysis reports.
-
-“Release Model” clears TensorFlow/Keras model resources and runs garbage
-collection. Use it after a failed load or when GPU memory remains occupied.
-
-Do not close the program during training. If progress stops, inspect Console.
-A lower training loss alone does not prove good generalization; compare
-validation metrics and Generalization Gap."""),
-        ("Analysis", """ANALYSIS TAB
-
-Image Source:
-• Load from Folders — reads images directly from the selected SAMPLES category.
-  No model is loaded and no prediction is performed.
-• Run Model Analysis — loads model.keras, preprocesses every image in the chosen
-  category and groups results by predicted class.
-
-The main button changes automatically:
-• “Load Images” in folder mode;
-• “Run Analysis” in model mode.
-
-Category selector chooses which SAMPLES subfolder is used.
-The left tree shows source folders in folder mode and predicted classes after a
-completed model analysis. The number column shows image count.
-
-Click a folder/class to display its mosaic. In model mode each caption also
-shows prediction confidence.
-
-Buttons:
-• Clean — clears current analysis results and restores the source folder tree.
-• Delete Image — permanently deletes the selected source image from disk.
-• Refresh — rescans SAMPLES and rebuilds the folder tree.
-
-Delete Image cannot be undone. Select the image carefully.
-
-If Run Analysis fails, verify model.keras, Labels.txt/class order, ImgDim, Colour
-and the number of model output classes. Read Console for the exact traceback."""),
-        ("Charts & Reports", """CHARTS
-
-“Refresh Charts” redraws history from the latest training result.
-
-Loss:
-• loss — training loss;
-• val_loss — validation loss.
-If loss falls while val_loss rises, the model is probably overfitting.
-
-Accuracy:
-• accuracy — training classification accuracy;
-• val_accuracy — validation classification accuracy.
-A large persistent difference suggests weak generalization.
-
-Generalization Gap = accuracy - val_accuracy.
-One line is correct because this chart already represents a difference.
-Near zero is usually desirable. A growing positive gap can indicate overfitting.
-
-ANALYSIS REPORTS
-
-“Refresh Reports” rescans feature_analysis and metric_learning_analysis.
-Each PNG uses the available width while preserving its original aspect ratio.
-Reports are arranged one per row with vertical scrolling.
-
-Typical files:
-• class_counts — number of images in every class;
-• class_intra_distance — compactness inside each class;
-• inter_class_distance — separation between classes;
-• class_similarity_heatmap / similarity_heatmap — pairwise similarity;
-• embedding_distribution — visual distribution of feature embeddings.
-
-Good classification accuracy can coexist with a poor embedding distribution.
-Use both training charts and analysis reports before accepting a model."""),
-        ("Console", """CONSOLE AND DIAGNOSTICS
-
-Console displays the current Python log from my_project/app.log.
-The log is reset every time the application starts.
-
-Use Console to verify:
-• settings were loaded;
-• training or analysis entered the worker thread;
-• data preparation is progressing;
-• epochs and batches are advancing;
-• model files were saved;
-• the exact exception and traceback after a failure.
-
-Common symptoms:
-• “SAMPLES folder not found” — wrong Model Folder was selected.
-• “model.keras not found” — model analysis cannot run before a model exists.
-• shape mismatch — ImgDim, Colour, classes or architecture differ from the model.
-• out of memory — reduce BatchSize, MaxBatchSize or ImgDim.
-• validation becomes worse — lower LearningRate or strengthen regularization.
-
-The interface status is a short summary; Console is the authoritative detailed
-diagnostic view."""),
-        ("Buttons", """BUTTON REFERENCE
-
-GLOBAL
-• Help — opens this bilingual guide.
-• Select Model Folder — selects the model/dataset root directory.
-• Save — writes the folder and every field to my_project/settings.json.
-
-TRAINING
-• Start Trainer — below the progress bar; saves settings and launches training.
-• Unlock — unlocks advanced Training fields with an authorized password.
-• Lock — protects all Training fields except Epochs again.
-• Change Password — after unlocking, requests the new password twice and saves it.
-• Release Model — clears loaded Keras/TensorFlow resources.
-
-ANALYSIS
-• Load Images — displays images from the selected SAMPLES folder.
-• Run Analysis — predicts the selected folder with model.keras.
-• Clean — removes current in-memory analysis results.
-• Delete Image — permanently deletes the selected image file.
-• Refresh — rescans class folders and image counts.
-
-CHARTS
-• Refresh Charts — redraws Loss, Accuracy and Generalization Gap.
-
-ANALYSIS REPORTS
-• Refresh Reports — rescans report folders and reloads PNG files.
-
-HELP
-• English / Українська — changes help language.
-• Section tabs — jump directly to a topic.
-• Close — closes Help without changing program settings."""),
-        ("Base Settings", """BASE SETTINGS REFERENCE
-
-TrainingMode — selects quick, normal, accurate or user behavior. Selecting a
-preset updates several advanced fields. Use user for fully manual control.
-
-Epochs — full passes through the training dataset.
-Start: 5–20. Too low underfits; too high wastes time or overfits.
-
-BatchSize — images processed in one optimization step.
-Start: 16 or 32. Reduce to 8 on low VRAM. Large values can be faster but require
-more memory and may generalize differently.
-
-ImgDim — square input image size in pixels.
-Typical: 64–128. Larger values preserve detail but increase memory and time.
-Changing ImgDim can make an existing model incompatible.
-
-ValidSplit — fraction reserved for validation.
-Typical: 0.1 or 0.2. Too small gives noisy validation; too large reduces training
-data, especially for small datasets.
-
-Colour — RGB or GRAY input.
-Use RGB when color matters. Use GRAY only when color is irrelevant.
-Changing Colour changes model input channels.
-
-ChooseModeMl:
-• FastCNN — light and fast;
-• BalancedCNN — default balance;
-• ComplexCNN — deeper and slower, useful for difficult data.
-Architecture must match an existing model.
-
-Device — backend/device identifier used by the project. Keep C2S10 unless the
-processing pipeline explicitly requires another value.
-
-LearningRate — optimizer step size.
-Start near 0.0005. Too high causes unstable loss; too low learns very slowly.
-
-WeightDecay — optimizer weight penalty.
-Typical: 0.0001–0.01. Helps overfitting; excessive values suppress learning.
-
-DropoutRate1/2/3 — fraction of activations dropped during training.
-Typical progression: 0.2 / 0.3 / 0.4. Too much dropout causes underfitting.
-
-L2Regularization — squared-weight penalty.
-Typical: 0.0001–0.01. Increase carefully when train quality greatly exceeds
-validation quality."""),
-        ("Advanced Settings", """ADVANCED SETTINGS REFERENCE
-
-MonitorMetric — metric used by EarlyStopping and ReduceLROnPlateau.
-val_loss is usually the most stable; val_accuracy prioritizes classification.
-
-EarlyStoppingPatience — epochs without improvement before stopping.
-Typical: 5–12. Too low may stop normal fluctuations; too high wastes time.
-
-ReduceLRPatience — epochs without improvement before reducing LearningRate.
-Typical: 2–6. It should normally be lower than EarlyStoppingPatience.
-
-ReduceLRFactor — multiplier applied to LearningRate.
-Typical: 0.3–0.5. Example: 0.5 halves the learning rate.
-
-SaveBestOnly — saves only the best monitored checkpoint. Recommended: True.
-RestoreBestWeights — restores the best weights after training. Recommended: True.
-
-UseEfficientLoader — optimized loading for large datasets.
-Recommended: True for large datasets; either mode is acceptable for small tests.
-
-MaxBatchSize — upper limit for automatic batch growth.
-Reduce it when GPU memory is unstable.
-
-MaxImagesPerClass — optional per-class limit. 0 means unlimited.
-Use 100–500 only for quick experiments or controlled balancing.
-
-EfficientLoaderMinTotal — total-image threshold for efficient loading.
-EfficientLoaderMinClass — per-class threshold for efficient loading.
-AutoBatchSizeThreshold — dataset size at which automatic batch logic activates.
-
-UseMetricLearning — enables embedding-oriented metric learning.
-Keep False unless distances between embeddings are an explicit requirement.
-
-MetricLearningType — metric objective, such as triplet, center or combined.
-EmbeddingDim — embedding vector length. Typical: 64–256; start at 128.
-TripletMargin — required positive/negative distance gap. Typical: 0.2–1.0.
-CenterLossAlpha — update strength for class centers.
-CenterLossFactor — contribution of center loss to total loss.
-
-Metric-learning values interact strongly. Change one group at a time and inspect
-embedding_distribution, intra-class distance and inter-class distance reports."""),
-        ("Developer", """DEVELOPER
-
-Developer company: MicrOptik
-Developer: Cherekh Yurii
-Email: uzfm@ukr.net
-Phone: +380931041315
-Messengers: Viber, Telegram, WhatsApp, Signal"""),
-    ],
-    "Українська": [
-        ("Усі поля Training", "__TRAINING_FIELDS__"),
-        ("Швидкий старт", """ШВИДКИЙ СТАРТ
-
-1. Натисни «Select Model Folder» і вибери кореневу папку моделі.
-2. Перевір, що в ній є SAMPLES з окремою підпапкою для кожного класу.
-3. Вибери Training Mode або введи власні значення.
-4. Натисни «Save» — усі параметри запишуться в my_project/settings.json.
-5. Задай Epochs. Training є останньою вкладкою, а її розширені поля захищені паролем.
-6. Натисни «Start Trainer» зліва під смугою прогресу.
-7. Стеж за статусом, ETA, епохою, прогресом, loss і accuracy зліва.
-8. Перша вкладка Analysis завантажує вихідні зображення або запускає модель.
-9. Charts показує історію навчання, Analysis Reports — готові PNG-звіти.
-10. Якщо операція зупинилась або впала, відкрий Console.
-
-Рекомендований перший запуск:
-• Training Mode: normal
-• Epochs: 5
-• BatchSize: 16 або 32
-• ImgDim: 100
-• ValidSplit: 0.1
-• LearningRate: 0.0005
-
-"""),
-        ("Папка моделі", """ПАПКА МОДЕЛІ ТА СТРУКТУРА ФАЙЛІВ
-
-«Select Model Folder» вибирає корінь проєкту/моделі, а не окремий клас.
-«Save» зберігає шлях і всі значення в settings.json.
-
-Очікувана структура:
-ModelRoot/
-  SAMPLES/
-    ClassA/
-      image_001.png
-    ClassB/
-      image_002.png
-  model.keras
-  best_model.keras
-  Settings.txt
-  feature_analysis/
-  metric_learning_analysis/
-
-SAMPLES обов’язкова для навчання й аналізу з папок. Кожна безпосередня
-підпапка SAMPLES є окремим класом, а її назва стає міткою класу.
-
-model.keras — основна збережена модель. Продовження навчання можливе лише коли
-розмір входу, колір, кількість класів і архітектура сумісні.
-
-best_model.keras — найкращий checkpoint за контрольованою validation-метрикою.
-Settings.txt — текстовий звіт. Папки feature_analysis і
-metric_learning_analysis містять PNG для Analysis Reports.
-
-Типові помилки: вибрати SAMPLES замість ModelRoot; покласти файли без папок
-класів; змінити ImgDim/Colour/класи для старої моделі; перейменувати класи після
-навчання."""),
-        ("Навчання", """ПРОЦЕС НАВЧАННЯ
-
-Training Mode:
-• quick — швидкий експеримент;
-• normal — збалансований режим за замовчуванням;
-• accurate — повільніше, але з більшою терплячістю;
-• user — використовує всі ручні значення без автозаміни.
-
-Training є останньою вкладкою. Поки вона заблокована, можна змінювати тільки
-Epochs. Введи пароль адміністратора або власний збережений пароль і натисни
-«Unlock», щоб редагувати розширені параметри та користуватися «Release Model».
-«Lock» знову блокує всі поля, крім Epochs. Після розблокування натисни
-«Change Password», двічі введи новий пароль і натисни «Save». Власний пароль
-зберігається як хеш, а не відкритий текст.
-
-«Start Trainer» розташована зліва безпосередньо під смугою прогресу. Кнопка
-спочатку зберігає параметри, потім запускає навчання у фоновому Python-потоці.
-Оператор може змінити Epochs і запустити навчання без розблокування розширених
-полів. Інтерфейс залишається активним.
-
-Показники зліва:
-• Status — поточний стан або коротка помилка;
-• Progress / Progress % — виконана частина;
-• ETA — оцінка часу до завершення;
-• Epoch — поточна/загальна епоха;
-• Loss — функція втрат на train;
-• Train Class Acc — точність на train;
-• Val Loss і Val Class Acc — показники на validation;
-• Quality — підсумок доступних звітів якості.
-
-«Release Model» очищає ресурси TensorFlow/Keras і пам’ять. Використовуй після
-невдалого завантаження або якщо GPU-пам’ять не звільнилась.
-
-Не закривай програму під час навчання. Низький train loss сам по собі не означає
-хорошу модель — порівнюй validation і Generalization Gap."""),
-        ("Аналіз", """ВКЛАДКА ANALYSIS
-
-Image Source:
-• Load from Folders — просто читає зображення з вибраної категорії SAMPLES;
-• Run Model Analysis — завантажує model.keras, обробляє всі зображення категорії
-  й групує їх за передбаченим класом.
-
-Основна кнопка автоматично змінюється:
-• «Load Images» для папок;
-• «Run Analysis» для моделі.
-
-Список категорій вибирає підпапку SAMPLES. Ліве дерево показує папки у звичайному
-режимі та передбачені класи після модельного аналізу. Колонка Images — кількість.
-
-Клік по папці/класу відкриває мозаїку. Після аналізу біля назви картинки
-показується впевненість прогнозу.
-
-Кнопки:
-• Clean — очищає результат аналізу й повертає дерево папок;
-• Delete Image — назавжди видаляє вибраний вихідний файл;
-• Refresh — повторно сканує SAMPLES.
-
-Delete Image не можна скасувати. Якщо аналіз падає, перевір model.keras,
-Labels.txt/порядок класів, ImgDim, Colour і кількість виходів моделі."""),
-        ("Графіки і звіти", """CHARTS
-
-«Refresh Charts» перемальовує історію останнього навчання.
-
-Loss показує loss і val_loss. Якщо loss падає, а val_loss росте — ймовірне
-перенавчання.
-
-Accuracy показує accuracy і val_accuracy. Великий стабільний розрив означає
-слабку узагальнювальну здатність.
-
-Generalization Gap = accuracy - val_accuracy.
-Одна лінія правильна, бо це вже різниця двох метрик. Значення близьке до нуля
-зазвичай краще; ріст додатного gap може означати перенавчання.
-
-ANALYSIS REPORTS
-
-«Refresh Reports» повторно сканує feature_analysis і metric_learning_analysis.
-Кожен PNG займає доступну ширину, але зберігає власні пропорції. Один звіт
-розташовується в одному рядку; навігація — вертикальною прокруткою.
-
-class_counts — кількість зображень; class_intra_distance — компактність класів;
-inter_class_distance — відстані між класами; heatmap — попарна схожість;
-embedding_distribution — розподіл ознак. Висока accuracy не гарантує хорошого
-embedding, тому перевіряй і графіки навчання, і звіти."""),
-        ("Консоль", """КОНСОЛЬ І ДІАГНОСТИКА
-
-Console показує поточний Python-лог із my_project/app.log. Файл очищається при
-кожному запуску програми.
-
-У консолі перевіряй: завантаження settings; запуск worker; підготовку даних;
-batch/epoch прогрес; збереження моделі; точний exception і traceback.
-
-Типові проблеми:
-• SAMPLES folder not found — вибрано неправильний корінь;
-• model.keras not found — ще немає моделі для аналізу;
-• shape mismatch — не збігаються ImgDim, Colour, класи або архітектура;
-• out of memory — зменш BatchSize, MaxBatchSize або ImgDim;
-• validation погіршується — зменш LearningRate або відрегулюй regularization.
-
-Статус зліва — короткий підсумок. Console — головне джерело детальної причини."""),
-        ("Кнопки", """ДОВІДНИК КНОПОК
-
-ЗАГАЛЬНІ
-• Help — відкриває цей двомовний довідник.
-• Select Model Folder — вибирає корінь моделі/датасету.
-• Save — записує шлях і всі поля в my_project/settings.json.
-
-TRAINING
-• Start Trainer — під смугою прогресу; зберігає параметри й запускає навчання.
-• Unlock — відкриває розширені поля через авторизований пароль.
-• Lock — знову блокує всі поля Training, крім Epochs.
-• Change Password — після розблокування просить двічі ввести й зберігає новий пароль.
-• Release Model — звільняє ресурси Keras/TensorFlow.
-
-ANALYSIS
-• Load Images — показує файли вибраної папки SAMPLES.
-• Run Analysis — робить прогноз model.keras.
-• Clean — очищає результат у пам’яті.
-• Delete Image — назавжди видаляє вибране зображення.
-• Refresh — повторно сканує класи та кількість файлів.
-
-CHARTS
-• Refresh Charts — оновлює Loss, Accuracy і Generalization Gap.
-
-ANALYSIS REPORTS
-• Refresh Reports — повторно завантажує PNG-звіти.
-
-HELP
-• English / Українська — перемикає мову.
-• Тематичні вкладки — швидкий перехід до розділу.
-• Close — закриває довідник без зміни налаштувань."""),
-        ("Базові параметри", """БАЗОВІ ПАРАМЕТРИ
-
-TrainingMode — quick, normal, accurate або user. Preset змінює частину
-розширених полів; user залишає ручні значення.
-
-Epochs — повні проходи по датасету. Почни з 5–20. Замало — недонавчання,
-забагато — зайвий час або перенавчання.
-
-BatchSize — зображення на один крок. Почни з 16/32, для малої VRAM — 8.
-
-ImgDim — квадратний розмір входу. Типово 64–128. Більше — більше деталей,
-пам’яті та часу. Зміна може зробити стару модель несумісною.
-
-ValidSplit — частка validation, зазвичай 0.1 або 0.2.
-
-Colour — RGB або GRAY. RGB, якщо колір важливий; GRAY — якщо ні.
-
-ChooseModeMl: FastCNN — швидкий; BalancedCNN — основний; ComplexCNN — глибший.
-
-Device — ідентифікатор режиму backend. Залиш C2S10 без спеціальної причини.
-
-LearningRate — крок оптимізатора. Старт 0.0005. Завеликий робить loss
-нестабільним, замалий дуже сповільнює навчання.
-
-WeightDecay — штраф ваг, типово 0.0001–0.01.
-DropoutRate1/2/3 — частка вимкнених активацій; орієнтир 0.2/0.3/0.4.
-L2Regularization — L2-штраф, типово 0.0001–0.01.
-Надмірна regularization призводить до недонавчання."""),
-        ("Розширені параметри", """РОЗШИРЕНІ ПАРАМЕТРИ
-
-MonitorMetric — метрика для EarlyStopping і ReduceLROnPlateau. val_loss
-зазвичай стабільніша; val_accuracy орієнтується на точність.
-
-EarlyStoppingPatience — епохи без покращення до зупинки, типово 5–12.
-ReduceLRPatience — епохи до зменшення LearningRate, типово 2–6.
-ReduceLRFactor — множник, типово 0.3–0.5; 0.5 ділить LR навпіл.
-
-SaveBestOnly — зберігати лише найкращий checkpoint. Рекомендовано True.
-RestoreBestWeights — повернути найкращі ваги. Рекомендовано True.
-
-UseEfficientLoader — оптимізоване завантаження великих датасетів.
-MaxBatchSize — верхня межа автоматичного batch.
-MaxImagesPerClass — ліміт на клас; 0 означає без обмеження.
-EfficientLoaderMinTotal — поріг загальної кількості зображень.
-EfficientLoaderMinClass — поріг кількості на клас.
-AutoBatchSizeThreshold — поріг автоматичної логіки batch.
-
-UseMetricLearning — вмикає навчання embedding-відстаней. Залиш False, якщо
-відстані ознак не є окремою вимогою.
-
-MetricLearningType — triplet, center або combined.
-EmbeddingDim — довжина embedding, типово 64–256, старт 128.
-TripletMargin — потрібний розрив відстаней, типово 0.2–1.0.
-CenterLossAlpha — швидкість оновлення центрів класів.
-CenterLossFactor — внесок center loss у загальну функцію втрат.
-
-Змінюй metric-learning параметри по одній групі й перевіряй
-embedding_distribution, intra-class та inter-class distance."""),
-        ("Розробник", """РОЗРОБНИК
-
-Компанія розробника: MicrOptik
-Розробник: Cherekh Yurii
-Email: uzfm@ukr.net
-Телефон: +380931041315
-Месенджери: Viber, Telegram, WhatsApp, Signal"""),
-    ],
-}
-
+PRESETS = {}
 
 def button(text: str, slot, primary: bool = False) -> QPushButton:
     control = QPushButton(text)
@@ -863,7 +257,19 @@ class TrainerWindow(QMainWindow):
         self.metric_labels: dict[str, QLabel] = {}
         self.selected_image = ""
         self.analysis_result_signature = None
+        self.last_analyzed_class_name = ""
         self.last_log = ""
+        self.sort_result_signature = None
+        self.analysis_apply_result_signature = None
+        self.analysis_preview_ready = False
+        self.analysis_preview_threshold = None
+        self.all_class_preview_signature = None
+        self.scenario_active = False
+        self.scenario_stage = "idle"
+        self.scenario_cycle = 0
+        self.scenario_best_val = 0.0
+        self.scenario_stagnant_cycles = 0
+        self.scenario_last_moved = 0
         self.training_password_hash = ""
         self.training_unlocked = False
         self._build()
@@ -903,14 +309,30 @@ class TrainerWindow(QMainWindow):
         heading = QLabel("Settings")
         heading.setStyleSheet("font-size: 20px; font-weight: 750;")
         layout.addWidget(heading)
-        layout.addWidget(QLabel("Dataset folder"))
+        layout.addWidget(QLabel("Models Path"))
+        models_path_row = QHBoxLayout()
+        self.models_root = QLineEdit()
+        self.models_root.setReadOnly(True)
+        self.models_root.setPlaceholderText(r"Example: D:\Models")
+        models_path_row.addWidget(self.models_root, 1)
+        self.select_models_button = button(
+            "Select Models Path", self.browse_dataset
+        )
+        models_path_row.addWidget(self.select_models_button)
+        layout.addLayout(models_path_row)
+        layout.addWidget(QLabel("Available Models"))
+        self.model_selector = QComboBox()
+        self.model_selector.setEditable(False)
+        self.model_selector.setPlaceholderText("Select a model")
+        self.model_selector.currentIndexChanged.connect(
+            self.active_model_changed
+        )
+        layout.addWidget(self.model_selector)
         self.dataset = QLineEdit()
-        self.dataset.setPlaceholderText(r"Example: D:\Models\MyModel")
-        layout.addWidget(self.dataset)
-        row = QHBoxLayout()
-        row.addWidget(button("Select Model Folder", self.browse_dataset))
-        row.addWidget(button("Save", self.save_settings))
-        layout.addLayout(row)
+        self.save_settings_button = button(
+            "Save", self.save_settings, True
+        )
+        layout.addWidget(self.save_settings_button)
         self.status_pill = QLabel("Ready")
         self.status_pill.setStyleSheet("color:#4cc9f0; font-weight:700; padding:5px;")
         layout.addWidget(self.status_pill)
@@ -920,6 +342,9 @@ class TrainerWindow(QMainWindow):
         start_row = QHBoxLayout()
         self.start_training_button = button("Start Trainer", self.start_training, True)
         start_row.addWidget(self.start_training_button)
+        self.stop_training_button = button("Stop Training", self.stop_training)
+        self.stop_training_button.setEnabled(False)
+        start_row.addWidget(self.stop_training_button)
         start_row.addStretch(1)
         layout.addLayout(start_row)
         self.status = QTextEdit()
@@ -929,10 +354,10 @@ class TrainerWindow(QMainWindow):
         metrics = QGridLayout()
         for index, (key, caption) in enumerate([
             ("eta", "ETA"), ("epoch", "Epoch"), ("percent", "Progress %"),
-            ("loss", "Loss"), ("accuracy", "Train Class Acc"),
-            ("val_loss", "Val Loss"), ("val_accuracy", "Val Class Acc"),
-            ("quality", "Embedding Quality"),
-            ("silhouette", "Silhouette"), ("distance_ratio", "Distance Ratio"),
+            ("accuracy", "Train Accuracy"),
+            ("val_accuracy", "Validation Accuracy"),
+            ("test_accuracy", "Test Accuracy"),
+            ("model_quality", "Model Quality"),
         ]):
             box = QLabel(f"{caption}\n—")
             box.setObjectName("metric")
@@ -945,6 +370,8 @@ class TrainerWindow(QMainWindow):
     def _tabs(self) -> QTabWidget:
         tabs = QTabWidget()
         tabs.addTab(self._analysis_tab(), "Analysis")
+        tabs.addTab(self._sort_tab(), "Sort by type")
+        tabs.addTab(self._auto_training_tab(), "Auto Training")
         tabs.addTab(self._charts_tab(), "Charts")
         tabs.addTab(self._reports_tab(), "Analysis Reports")
         tabs.addTab(self._console_tab(), "Console")
@@ -952,6 +379,226 @@ class TrainerWindow(QMainWindow):
         tabs.currentChanged.connect(self.on_tab_changed)
         self.tabs = tabs
         return tabs
+
+    def _auto_training_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        settings = QGroupBox("Automatic self-training scenario")
+        form = QGridLayout(settings)
+        specs = [
+            ("Confidence threshold", "scenario_threshold", 50, 100, 95, "%"),
+            ("Epochs per cycle", "scenario_epochs", 1, 1000, 5, ""),
+            ("Maximum cycles", "scenario_max_cycles", 1, 100, 5, ""),
+            ("Target validation accuracy", "scenario_target_val", 1, 100, 95, "%"),
+            ("Minimum moved images", "scenario_min_moved", 0, 1000000, 1, ""),
+            ("Stop after stagnant cycles", "scenario_patience", 1, 20, 2, ""),
+        ]
+        for index, (label, name, minimum, maximum, value, suffix) in enumerate(specs):
+            field = QSpinBox()
+            field.setRange(minimum, maximum)
+            field.setValue(value)
+            field.setSuffix(f" {suffix}" if suffix else "")
+            setattr(self, name, field)
+            form.addWidget(QLabel(label), index // 2, (index % 2) * 2)
+            form.addWidget(field, index // 2, (index % 2) * 2 + 1)
+        controls = QHBoxLayout()
+        self.scenario_start_button = button("Start Scenario", self.start_auto_training_scenario, True)
+        self.scenario_start_button.setToolTip(
+            "Runs: analyze all classes, apply high-confidence moves, train for the "
+            "configured epochs, then repeat until a stop condition is met."
+        )
+        self.scenario_stop_button = button("Stop Scenario", self.stop_auto_training_scenario)
+        self.scenario_stop_button.setEnabled(False)
+        controls.addWidget(self.scenario_start_button)
+        controls.addWidget(self.scenario_stop_button)
+        self.scenario_status = QLabel("Scenario is not running.")
+        self.scenario_status.setStyleSheet(
+            "color: #c99a00; font-size: 18px; font-weight: 800;"
+        )
+        self.scenario_status.setWordWrap(True)
+        controls.addWidget(self.scenario_status, 1)
+        form.addLayout(controls, 3, 0, 1, 4)
+        layout.addWidget(settings)
+        self.scenario_results = QTreeWidget()
+        self.scenario_results.setHeaderLabels([
+            "Cycle", "Stage", "Threshold", "Moved", "Already correct", "Below threshold",
+            "Epochs", "Validation accuracy", "Status",
+        ])
+        for column in range(9):
+            self.scenario_results.header().setSectionResizeMode(
+                column, QHeaderView.ResizeMode.ResizeToContents
+            )
+        layout.addWidget(self.scenario_results, 1)
+        warning = QLabel(
+            "Validation accuracy controls stopping. The independent test split is never "
+            "used to tune or stop the scenario. High-confidence relabeling can reinforce "
+            "model errors, so review the scenario log and keep dataset backups."
+        )
+        warning.setWordWrap(True)
+        warning.setStyleSheet("color:#ff8b8b; font-weight:700;")
+        layout.addWidget(warning)
+        return page
+
+    def _sort_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+
+        folder_group = QGroupBox("Sort an external folder by model prediction")
+        folder_layout = QVBoxLayout(folder_group)
+        folder_layout.addWidget(QLabel(
+            "Select a source folder with images. Files directly in that folder "
+            "will be moved into folders predicted by the selected model."
+        ))
+        source_row = QHBoxLayout()
+        self.sort_source = QLineEdit()
+        self.sort_source.setReadOnly(True)
+        self.sort_source.setPlaceholderText("Source folder")
+        source_row.addWidget(self.sort_source, 1)
+        source_row.addWidget(button("Select Source Folder", self.select_sort_source))
+        folder_layout.addLayout(source_row)
+        output_row = QHBoxLayout()
+        self.sort_output = QLineEdit()
+        self.sort_output.setReadOnly(True)
+        self.sort_output.setPlaceholderText("Output folder")
+        output_row.addWidget(self.sort_output, 1)
+        output_row.addWidget(button("Select Output Folder", self.select_sort_output))
+        output_row.addWidget(button("Open Output Folder", self.open_sort_output))
+        folder_layout.addLayout(output_row)
+        controls = QHBoxLayout()
+        self.sort_button = button("Sort", self.start_sorting, True)
+        controls.addWidget(self.sort_button)
+        controls.addWidget(button("Refresh", self.refresh_sort_results))
+        self.sort_summary = QLabel("No sorting run yet.")
+        self.sort_summary.setObjectName("muted")
+        controls.addWidget(self.sort_summary, 1)
+        folder_layout.addLayout(controls)
+        self.sort_results = QTreeWidget()
+        self.sort_results.setHeaderLabels(["Type", "Images", "Preview"])
+        self.sort_results.setIconSize(QPixmap(80, 60).size())
+        sort_header = self.sort_results.header()
+        sort_header.setStretchLastSection(False)
+        for column in range(3):
+            sort_header.setSectionResizeMode(
+                column, QHeaderView.ResizeMode.ResizeToContents
+            )
+        self.sort_results.setMaximumHeight(250)
+        folder_layout.addWidget(self.sort_results)
+        layout.addWidget(folder_group)
+
+        prediction_group = QGroupBox("Apply completed Analysis predictions to dataset classes")
+        prediction_layout = QVBoxLayout(prediction_group)
+        prediction_layout.addWidget(QLabel(
+            "Uses confidence values from the latest completed Run Model Analysis. "
+            "Only predictions at or above the threshold are applied; lower-confidence "
+            "images stay in their current folders."
+        ))
+        prediction_controls = QHBoxLayout()
+        prediction_controls.addWidget(QLabel("Minimum confidence"))
+        self.analysis_move_threshold = QSpinBox()
+        self.analysis_move_threshold.setRange(1, 100)
+        self.analysis_move_threshold.setValue(90)
+        self.analysis_move_threshold.setSuffix(" %")
+        self.analysis_move_threshold.setToolTip(
+            "An image is moved only when model confidence is at least this percentage."
+        )
+        prediction_controls.addWidget(self.analysis_move_threshold)
+        self.auto_sort_predictions_button = button(
+            "Review Predictions",
+            self.apply_model_predictions_to_classes,
+            True,
+        )
+        prediction_controls.addWidget(self.auto_sort_predictions_button)
+        self.analyze_all_classes_button = button(
+            "Analyze All Classes",
+            self.analyze_all_classes,
+            True,
+        )
+        prediction_controls.addWidget(self.analyze_all_classes_button)
+        self.move_approved_predictions_button = button(
+            "Move Approved Images",
+            self.move_approved_predictions,
+            True,
+        )
+        self.move_approved_predictions_button.setEnabled(False)
+        prediction_controls.addWidget(self.move_approved_predictions_button)
+        self.analysis_move_summary = QLabel("Run Model Analysis first.")
+        self.analysis_move_summary.setObjectName("muted")
+        prediction_controls.addWidget(self.analysis_move_summary, 1)
+        prediction_layout.addLayout(prediction_controls)
+        self.analysis_move_results = QTreeWidget()
+        self.analysis_move_results.setHeaderLabels(
+            [
+                "Decision",
+                "From class",
+                "Predicted class",
+                "Images",
+                "Moved",
+                "Already correct",
+                "Confidence",
+            ]
+        )
+        move_header = self.analysis_move_results.header()
+        move_header.setStretchLastSection(False)
+        for column in range(7):
+            move_header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
+        prediction_layout.addWidget(self.analysis_move_results, 1)
+        layout.addWidget(prediction_group, 1)
+        return page
+
+    def select_sort_source(self) -> None:
+        selected = QFileDialog.getExistingDirectory(self, "Select source folder", str(ROOT))
+        if selected:
+            self.sort_source.setText(selected)
+
+    def select_sort_output(self) -> None:
+        selected = QFileDialog.getExistingDirectory(self, "Select output folder", str(ROOT))
+        if selected:
+            self.sort_output.setText(selected)
+
+    def start_sorting(self) -> None:
+        result = backend.start_sorting(
+            self.sort_source.text().strip(),
+            self.sort_output.text().strip(),
+            self.collect_settings(),
+        )
+        self.status.setPlainText(result.get("message", "Sorting requested"))
+        if not result.get("ok"):
+            QMessageBox.warning(self, "Sort by type", result.get("message", "Sorting failed."))
+
+    def open_sort_output(self) -> None:
+        result = backend.open_sort_output(self.sort_output.text().strip())
+        if not result.get("ok"):
+            QMessageBox.warning(self, "Sort by type", result.get("message", "Cannot open folder."))
+
+    def refresh_sort_results(self) -> None:
+        state = backend.state_dict()
+        result = state.get("sort_result") or {}
+        signature = (
+            result.get("processed", 0), result.get("moved", 0),
+            result.get("errors", 0), tuple(sorted((result.get("classes") or {}).items())),
+        )
+        if signature == self.sort_result_signature:
+            return
+        self.sort_result_signature = signature
+        self.sort_results.clear()
+        classes = result.get("classes") or {}
+        previews = result.get("previews") or {}
+        for label in sorted(classes, key=str.lower):
+            item = QTreeWidgetItem([label, str(classes[label]), ""])
+            preview = previews.get(label)
+            if preview and Path(preview).is_file():
+                item.setIcon(2, QIcon(preview))
+            self.sort_results.addTopLevelItem(item)
+        self.sort_results.resizeColumnToContents(0)
+        self.sort_results.resizeColumnToContents(1)
+        self.sort_results.resizeColumnToContents(2)
+        if result:
+            self.sort_summary.setText(
+                f"Processed: {result.get('processed', 0)}/{result.get('total', 0)} | "
+                f"Moved: {result.get('moved', 0)} | Errors: {result.get('errors', 0)}"
+            )
+        else:
+            self.sort_summary.setText("No sorting run yet.")
 
     def _training_tab(self) -> QWidget:
         page = QWidget()
@@ -973,7 +620,7 @@ class TrainerWindow(QMainWindow):
         )
         access_layout.addWidget(self.change_training_password_button, 0, 4)
         self.training_access_status = QLabel(
-            "Locked. Only Epochs can be changed."
+            "Locked. Epochs and Data Split can be changed."
         )
         self.training_access_status.setObjectName("muted")
         access_layout.addWidget(self.training_access_status, 1, 0, 1, 5)
@@ -982,16 +629,23 @@ class TrainerWindow(QMainWindow):
         top = QHBoxLayout()
         self.release_model_button = button("Release Model", self.release_model)
         top.addWidget(self.release_model_button)
+        self.export_onnx_button = button(
+            "Export Selected to ONNX", self.export_selected_to_onnx
+        )
+        top.addWidget(self.export_onnx_button)
         top.addStretch(1)
         outer.addLayout(top)
         grid = QGridLayout()
         groups = [
-            ("Training Mode", ["TrainingMode"]),
-            ("Priority 1. Base", ["Epochs", "BatchSize", "ImgDim", "ValidSplit", "Colour", "ChooseModeMl", "Device"]),
-            ("Priority 2. Regularization", ["LearningRate", "WeightDecay", "DropoutRate1", "DropoutRate2", "DropoutRate3", "L2Regularization"]),
-            ("Priority 3. Control", ["MonitorMetric", "EarlyStoppingPatience", "ReduceLRPatience", "ReduceLRFactor", "SaveBestOnly", "RestoreBestWeights"]),
-            ("Priority 4. Large Datasets", ["UseEfficientLoader", "MaxBatchSize", "MaxImagesPerClass", "EfficientLoaderMinTotal", "EfficientLoaderMinClass", "AutoBatchSizeThreshold"]),
-            ("Priority 5. Metric Learning", ["UseMetricLearning", "MetricLearningType", "EmbeddingDim", "TripletMargin", "CenterLossAlpha", "CenterLossFactor"]),
+            ("Training Mode", ["TrainingMode", "Initialization"]),
+            (
+                "Model and Images",
+                ["Epochs", "BatchSize", "ImgDim", "Colour", "ChooseModeMl", "WeightSource"],
+            ),
+            (
+                "Data Split",
+                ["SplitMode", "ValidSplit", "TestSplit"],
+            ),
         ]
         spec_map = {item[0]: item for item in FIELD_SPECS}
         for index, (title, keys) in enumerate(groups):
@@ -1001,14 +655,89 @@ class TrainerWindow(QMainWindow):
                 _, label, kind, options = spec_map[key]
                 if kind == "combo":
                     field = QComboBox()
+                    field.setEditable(False)
                     field.addItems(options or [])
                 else:
                     field = QLineEdit()
+                    if key in INTEGER_FIELDS:
+                        minimum = 0 if key == "RandomSeed" else 1
+                        field.setValidator(QIntValidator(minimum, 1_000_000, field))
+                    elif key in FLOAT_FIELD_RANGES:
+                        minimum, maximum = FLOAT_FIELD_RANGES[key]
+                        validator = QDoubleValidator(
+                            minimum, maximum, 9, field
+                        )
+                        validator.setNotation(
+                            QDoubleValidator.Notation.StandardNotation
+                        )
+                        field.setValidator(validator)
                 self.fields[key] = field
-                form.addRow(label, field)
+                if key == "WeightSource":
+                    row = QHBoxLayout()
+                    row.addWidget(field, 1)
+                    row.addWidget(button("Browse H5", self.browse_weight_source))
+                    form.addRow(label, row)
+                else:
+                    form.addRow(label, field)
+            if title == "Data Split":
+                self.use_validation_path = QCheckBox(
+                    "Use external validation dataset"
+                )
+                self.validation_path_edit = QLineEdit()
+                self.validation_path_edit.setPlaceholderText(
+                    "Validation folder or folder containing SAMPLES"
+                )
+                self.validation_path_button = button(
+                    "Browse", self.browse_validation_path
+                )
+                validation_row = QHBoxLayout()
+                validation_row.addWidget(self.validation_path_edit, 1)
+                validation_row.addWidget(self.validation_path_button)
+                form.addRow(self.use_validation_path, validation_row)
+
+                self.use_test_path = QCheckBox("Use external test dataset")
+                self.test_path_edit = QLineEdit()
+                self.test_path_edit.setPlaceholderText(
+                    "Test folder or folder containing SAMPLES"
+                )
+                self.test_path_button = button(
+                    "Browse", self.browse_test_path
+                )
+                test_row = QHBoxLayout()
+                test_row.addWidget(self.test_path_edit, 1)
+                test_row.addWidget(self.test_path_button)
+                form.addRow(self.use_test_path, test_row)
+
+                self.use_shared_validation_test_path = QCheckBox(
+                    "Use one path for validation and test (split 50/50)"
+                )
+                form.addRow(self.use_shared_validation_test_path)
             grid.addWidget(group, index // 2, index % 2)
         self.fields["TrainingMode"].currentTextChanged.connect(self.apply_preset)
+        self.fields["SplitMode"].currentTextChanged.connect(
+            self.update_external_split_controls
+        )
+        self.fields["ValidSplit"].textChanged.connect(
+            self.sync_test_split
+        )
+        self.use_validation_path.toggled.connect(
+            self.update_external_split_controls
+        )
+        self.use_test_path.toggled.connect(
+            self.update_external_split_controls
+        )
+        self.use_shared_validation_test_path.toggled.connect(
+            self.update_external_split_controls
+        )
+        self.validation_path_edit.textChanged.connect(
+            self.sync_shared_external_path
+        )
+        self.fields["TestSplit"].setReadOnly(True)
+        self.fields["TestSplit"].setToolTip(
+            "Automatically kept equal to Validation/Test split."
+        )
         self.set_training_unlocked(False)
+        self.update_external_split_controls()
         outer.addLayout(grid)
         outer.addStretch(1)
         return scroll_page(page)
@@ -1028,25 +757,61 @@ class TrainerWindow(QMainWindow):
         self.analysis_source.currentIndexChanged.connect(self.analysis_mode_changed)
         controls.addWidget(self.analysis_action)
         controls.addWidget(button("Clean", self.clean_analysis))
-        controls.addWidget(button("Delete Image", self.delete_image))
+        controls.addWidget(button("Delete Selected", self.delete_selected_images))
+        controls.addWidget(button("Open Folder", self.open_analysis_folder))
         controls.addWidget(button("Refresh", self.refresh_analysis_tree))
         layout.addLayout(controls)
-        split = QSplitter(Qt.Orientation.Horizontal)
+        move_controls = QHBoxLayout()
+        self.analyzed_class_label = QLabel("Analyzed class: —")
+        self.analyzed_class_label.setObjectName("analyzedClassLabel")
+        self.analyzed_class_label.setStyleSheet(
+            "color: #c99a00; font-size: 20px; font-weight: 800;"
+        )
+        move_controls.addWidget(self.analyzed_class_label)
+        self.selection_count = QLabel("No images selected")
+        self.selection_count.setObjectName("muted")
+        move_controls.addWidget(self.selection_count)
+        move_controls.addStretch(1)
+        move_controls.addWidget(QLabel("Target class"))
+        self.move_target_class = QComboBox()
+        self.move_target_class.setEditable(False)
+        self.move_target_class.setMinimumWidth(220)
+        move_controls.addWidget(self.move_target_class)
+        self.move_to_class_button = button(
+            "Move to Class", self.move_selected_images, True
+        )
+        self.move_to_class_button.setEnabled(False)
+        move_controls.addWidget(self.move_to_class_button)
+        layout.addLayout(move_controls)
+        self.analysis_splitter = QSplitter(Qt.Orientation.Horizontal)
         self.analysis_tree = QTreeWidget()
         self.analysis_tree.setHeaderLabels(["Folder / class", "Images"])
+        analysis_header = self.analysis_tree.header()
+        analysis_header.setStretchLastSection(False)
+        for column in range(2):
+            analysis_header.setSectionResizeMode(
+                column, QHeaderView.ResizeMode.ResizeToContents
+            )
         self.analysis_tree.itemClicked.connect(self.analysis_tree_clicked)
         self.mosaic = QListWidget()
         self.mosaic.setViewMode(QListWidget.ViewMode.IconMode)
         self.mosaic.setResizeMode(QListWidget.ResizeMode.Adjust)
         self.mosaic.setUniformItemSizes(True)
+        self.mosaic.setSelectionMode(
+            QAbstractItemView.SelectionMode.ExtendedSelection
+        )
+        self.mosaic.setSelectionRectVisible(True)
         self.mosaic.setSpacing(2)
         self.mosaic.setIconSize(QPixmap(180, 144).size())
         self.mosaic.setGridSize(QPixmap(190, 175).size())
         self.mosaic.itemClicked.connect(self.image_selected)
-        split.addWidget(self.analysis_tree)
-        split.addWidget(self.mosaic)
-        split.setSizes([300, 900])
-        layout.addWidget(split, 1)
+        self.mosaic.itemSelectionChanged.connect(
+            self.analysis_selection_changed
+        )
+        self.analysis_splitter.addWidget(self.analysis_tree)
+        self.analysis_splitter.addWidget(self.mosaic)
+        self.analysis_splitter.setSizes([300, 900])
+        layout.addWidget(self.analysis_splitter, 1)
         return page
 
     def _charts_tab(self) -> QWidget:
@@ -1070,9 +835,16 @@ class TrainerWindow(QMainWindow):
         title.setStyleSheet("font-size: 20px; font-weight: 750;")
         header.addWidget(title)
         header.addStretch(1)
+        self.report_language = "en"
+        self.report_tooltip_widgets = []
+        header.addWidget(button("English", lambda: self.set_report_language("en")))
+        header.addWidget(button("Українська", lambda: self.set_report_language("uk")))
+        header.addWidget(button("Analyze Graphs", self.show_graph_report, True))
         header.addWidget(button("Refresh Reports", self.refresh_reports))
         layout.addLayout(header)
-        hint = QLabel("PNG reports loaded from feature_analysis and metric_learning_analysis.")
+        hint = QLabel(
+            "Independent classification and embedding reports from the test split."
+        )
         hint.setObjectName("muted")
         layout.addWidget(hint)
         self.report_scroll = QScrollArea()
@@ -1086,6 +858,115 @@ class TrainerWindow(QMainWindow):
         layout.addWidget(self.report_scroll, 1)
         return page
 
+    def set_report_language(self, language: str) -> None:
+        self.report_language = "uk" if language == "uk" else "en"
+        for widget, descriptions in self.report_tooltip_widgets:
+            widget.setToolTip(
+                self._report_tooltip_html(descriptions, self.report_language)
+            )
+
+    @staticmethod
+    def _report_tooltip_html(descriptions: dict, language: str) -> str:
+        selected = "uk" if language == "uk" else "en"
+        text = descriptions.get(selected) or descriptions.get("en") or ""
+        if not text:
+            return ""
+        heading = "Пояснення графіка" if selected == "uk" else "Graph explanation"
+        return (
+            "<div style='width:520px; white-space:normal;'>"
+            f"<div style='font-size:19px; font-weight:700; color:#4cc9f0;'>{heading}</div>"
+            f"<div style='font-size:17px; line-height:1.5; color:#ffffff; margin-top:8px;'>{html.escape(text)}</div>"
+            "</div>"
+        )
+
+    def show_graph_report(self) -> None:
+        """Build and show an interactive diagnosis from report source data."""
+        if not backend.STATE.dataset_path:
+            QMessageBox.warning(self, "Graph analysis", "Select a model folder first.")
+            return
+        try:
+            from report_analyzer import analyze_reports
+
+            result = analyze_reports(Path(backend.STATE.dataset_path))
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            QMessageBox.warning(
+                self,
+                "Graph analysis",
+                f"The analysis report could not be generated:\n{exc}",
+            )
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("ML MicrOptik — Graph Analysis Assistant")
+        dialog.setWindowIcon(QIcon(str(ROOT / "AI.ico")))
+        dialog.resize(1280, 880)
+        layout = QVBoxLayout(dialog)
+
+        title = QLabel("Graph Analysis Assistant")
+        title.setStyleSheet("font-size: 22px; font-weight: 800;")
+        layout.addWidget(title)
+        language_row = QHBoxLayout()
+        language_row.addWidget(QLabel("Language:"))
+        layout.addLayout(language_row)
+
+        current_language = {"value": "en"}
+        path_label = QLabel()
+        path_label.setObjectName("muted")
+        path_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(path_label)
+
+        browser = QTextBrowser()
+        browser.setOpenExternalLinks(True)
+        browser.document().setBaseUrl(
+            QUrl.fromLocalFile(str(result.output_path.parent) + os.sep)
+        )
+        layout.addWidget(browser, 1)
+
+        def load_language(language: str) -> None:
+            selected = "uk" if language == "uk" else "en"
+            current_language["value"] = selected
+            browser.setHtml(result.localized_html[selected])
+            path_label.setText(
+                f"Saved report: {result.localized_paths[selected]}"
+            )
+            dialog.setWindowTitle(
+                "ML MicrOptik — "
+                + (
+                    "Помічник аналізу графіків"
+                    if selected == "uk"
+                    else "Graph Analysis Assistant"
+                )
+            )
+
+        language_row.addWidget(button("English", lambda: load_language("en"), True))
+        language_row.addWidget(button("Українська", lambda: load_language("uk")))
+        language_row.addStretch(1)
+        load_language("en")
+
+        controls = QHBoxLayout()
+        controls.addWidget(
+            button(
+                "Open HTML Report",
+                lambda: QDesktopServices.openUrl(
+                    QUrl.fromLocalFile(
+                        str(result.localized_paths[current_language["value"]])
+                    )
+                ),
+            )
+        )
+        controls.addWidget(
+            button(
+                "Open Report Folder",
+                lambda: QDesktopServices.openUrl(
+                    QUrl.fromLocalFile(str(result.output_path.parent))
+                ),
+            )
+        )
+        controls.addStretch(1)
+        controls.addWidget(button("Close", dialog.accept, True))
+        layout.addLayout(controls)
+        dialog.exec()
+
     def _console_tab(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -1095,7 +976,69 @@ class TrainerWindow(QMainWindow):
         layout.addWidget(self.console)
         return page
 
+    def open_html_guide(self, filename: str, title: str) -> None:
+        """Show one of the detailed bilingual guides inside the application."""
+        candidates = (QT_DIR / filename, ROOT / filename)
+        guide_path = next((path for path in candidates if path.is_file()), None)
+        if guide_path is None:
+            QMessageBox.warning(self, "Guide", f"Guide file was not found: {filename}")
+            return
+
+        source = guide_path.read_text(encoding="utf-8")
+        style_match = re.search(r"<style[^>]*>(.*?)</style>", source, re.IGNORECASE | re.DOTALL)
+        style = style_match.group(1) if style_match else "body { font-family: sans-serif; }"
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle(title)
+        dialog.setWindowIcon(QIcon(str(ROOT / "AI.ico")))
+        dialog.resize(1280, 900)
+        layout = QVBoxLayout(dialog)
+        language_row = QHBoxLayout()
+        language_row.addWidget(QLabel("Language:"))
+        english_button = button("English", lambda: load_language("en"), True)
+        ukrainian_button = button("Українська", lambda: load_language("uk"))
+        language_row.addWidget(english_button)
+        language_row.addWidget(ukrainian_button)
+        language_row.addStretch(1)
+        layout.addLayout(language_row)
+        browser = QTextBrowser()
+        browser.setOpenExternalLinks(True)
+        browser.document().setBaseUrl(QUrl.fromLocalFile(str(guide_path.parent) + os.sep))
+        layout.addWidget(browser, 1)
+        close_button = button("Close", dialog.accept, True)
+        layout.addWidget(close_button, 0, Qt.AlignmentFlag.AlignRight)
+
+        def load_language(language: str) -> None:
+            article = re.search(
+                rf'<article\s+id=["\']manual-{language}["\'][^>]*>(.*?)</article>',
+                source, re.IGNORECASE | re.DOTALL,
+            )
+            if article is None:
+                article = re.search(r"<main[^>]*>(.*?)</main>", source, re.IGNORECASE | re.DOTALL)
+            content = article.group(1) if article else source
+            browser.setHtml(
+                f"<!doctype html><html><head><meta charset='utf-8'><style>{style}</style>"
+                f"</head><body>{content}</body></html>"
+            )
+            dialog.setWindowTitle(f"{title} — {'English' if language == 'en' else 'Українська'}")
+
+        load_language("en")
+        dialog.exec()
+
+    def open_html_guide_in_browser(self, filename: str) -> None:
+        """Open the original HTML file so its full CSS, images and JavaScript work."""
+        candidates = (QT_DIR / filename, ROOT / filename)
+        guide_path = next((path for path in candidates if path.is_file()), None)
+        if guide_path is None:
+            QMessageBox.warning(self, "Guide", f"Guide file was not found: {filename}")
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(guide_path)))
+
     def show_help(self) -> None:
+        # Load the guide only after the operator presses Help. All text lives
+        # in help_content.py, not in the main window implementation.
+        from help_content import get_help_sections
+
         dialog = QDialog(self)
         dialog.setWindowTitle("ML MicrOptik — Help Guide")
         dialog.setWindowIcon(QIcon(str(ROOT / "AI.ico")))
@@ -1104,9 +1047,19 @@ class TrainerWindow(QMainWindow):
         title = QLabel("ML MicrOptik Guide")
         title.setStyleSheet("font-size: 22px; font-weight: 800;")
         layout.addWidget(title)
+        guide_box = QGroupBox("Detailed instructions")
+        guide_row = QHBoxLayout(guide_box)
+        guide_row.addWidget(button("Full User Guide", lambda: self.open_html_guide("TRAINING_MANUAL.html", "Full User Guide")))
+        guide_row.addWidget(button("Open Full HTML", lambda: self.open_html_guide_in_browser("TRAINING_MANUAL.html")))
+        guide_row.addWidget(button("Analysis Guide", lambda: self.open_html_guide("ANALYSIS_GUIDE_UA.html", "Analysis Guide")))
+        guide_row.addWidget(button("Open Analysis HTML", lambda: self.open_html_guide_in_browser("ANALYSIS_GUIDE_UA.html")))
+        guide_row.addWidget(button("Auto Training Guide", lambda: self.open_html_guide("AUTOMATIC_SELF_TRAINING_GUIDE.html", "Automatic Self-Training Guide"), True))
+        guide_row.addWidget(button("Open Auto Training HTML", lambda: self.open_html_guide_in_browser("AUTOMATIC_SELF_TRAINING_GUIDE.html")))
+        guide_row.addStretch(1)
+        layout.addWidget(guide_box)
         language_tabs = QTabWidget()
         language_tabs.setObjectName("helpLanguages")
-        for language, sections in HELP_SECTIONS.items():
+        for language, sections in get_help_sections().items():
             language_page = QWidget()
             page_layout = QHBoxLayout(language_page)
             page_layout.setContentsMargins(2, 2, 2, 2)
@@ -1119,10 +1072,7 @@ class TrainerWindow(QMainWindow):
                 navigation.addItem(section_name)
                 guide = QTextEdit()
                 guide.setReadOnly(True)
-                if section_text == "__TRAINING_FIELDS__":
-                    guide.setHtml(training_help_html(language))
-                else:
-                    guide.setPlainText(section_text)
+                guide.setPlainText(section_text)
                 guide.setStyleSheet("font-size: 14px; line-height: 1.4; padding: 8px;")
                 guide.moveCursor(guide.textCursor().MoveOperation.Start)
                 stack.addWidget(guide)
@@ -1155,8 +1105,23 @@ class TrainerWindow(QMainWindow):
         if isinstance(widget, QComboBox):
             index = widget.findText(text)
             if index < 0:
-                widget.addItem(text)
-                index = widget.findText(text)
+                if key in {"BatchSize", "ImgDim"}:
+                    requested = int(value)
+                    available = [
+                        int(widget.itemText(item_index))
+                        for item_index in range(widget.count())
+                    ]
+                    nearest = min(
+                        available,
+                        key=lambda candidate: (
+                            abs(candidate - requested),
+                            candidate,
+                        ),
+                    )
+                    index = widget.findText(str(nearest))
+                else:
+                    widget.addItem(text)
+                    index = widget.findText(text)
             widget.blockSignals(True)
             widget.setCurrentIndex(index)
             widget.blockSignals(False)
@@ -1164,7 +1129,79 @@ class TrainerWindow(QMainWindow):
             widget.setText(text)
 
     def collect_settings(self) -> dict:
-        return {key: self.widget_value(key) for key, *_ in FIELD_SPECS}
+        self.sync_test_split(self.fields["ValidSplit"].text())
+        settings = {key: self.widget_value(key) for key, *_ in FIELD_SPECS}
+        settings.update({
+            "UseValidationPath": self.use_validation_path.isChecked(),
+            "ValidationPath": self.validation_path_edit.text().strip(),
+            "UseTestPath": self.use_test_path.isChecked(),
+            "TestPath": self.test_path_edit.text().strip(),
+            "UseSharedValidationTestPath": (
+                self.use_shared_validation_test_path.isChecked()
+            ),
+        })
+        return settings
+
+    def sync_test_split(self, value: str) -> None:
+        self.fields["TestSplit"].setText(str(value))
+
+    def sync_shared_external_path(self, value: str) -> None:
+        if self.use_shared_validation_test_path.isChecked():
+            self.test_path_edit.setText(value)
+
+    def update_external_split_controls(self, *_args) -> None:
+        external_mode = self.fields["SplitMode"].currentText() == "external_paths"
+        shared = external_mode and self.use_shared_validation_test_path.isChecked()
+        self.use_shared_validation_test_path.setEnabled(external_mode)
+        self.use_validation_path.setEnabled(external_mode and not shared)
+        self.use_test_path.setEnabled(external_mode and not shared)
+        if shared:
+            self.use_validation_path.setChecked(True)
+            self.use_test_path.setChecked(True)
+            self.test_path_edit.setText(self.validation_path_edit.text())
+        validation_enabled = external_mode and (
+            shared or self.use_validation_path.isChecked()
+        )
+        test_enabled = external_mode and not shared and self.use_test_path.isChecked()
+        self.validation_path_edit.setEnabled(validation_enabled)
+        self.validation_path_button.setEnabled(validation_enabled)
+        self.test_path_edit.setEnabled(test_enabled)
+        self.test_path_button.setEnabled(test_enabled)
+
+    def browse_validation_path(self) -> None:
+        selected = QFileDialog.getExistingDirectory(
+            self,
+            "Select validation dataset",
+            self.validation_path_edit.text() or self.dataset.text() or str(ROOT),
+        )
+        if selected:
+            self.validation_path_edit.setText(selected)
+
+    def browse_test_path(self) -> None:
+        selected = QFileDialog.getExistingDirectory(
+            self,
+            "Select test dataset",
+            self.test_path_edit.text() or self.dataset.text() or str(ROOT),
+        )
+        if selected:
+            self.test_path_edit.setText(selected)
+
+    def collect_scenario_settings(self) -> dict:
+        return {
+            "AutoConfidence": self.scenario_threshold.value(),
+            "AutoEpochs": self.scenario_epochs.value(),
+            "AutoMaxCycles": self.scenario_max_cycles.value(),
+            "AutoTargetVal": self.scenario_target_val.value(),
+            "AutoMinMoved": self.scenario_min_moved.value(),
+            "AutoPatience": self.scenario_patience.value(),
+        }
+
+    def browse_weight_source(self) -> None:
+        selected, _ = QFileDialog.getOpenFileName(
+            self, "Select ModelBEANS weights", "", "Keras files (*.h5 *.keras);;All files (*)"
+        )
+        if selected:
+            self.fields["WeightSource"].setText(selected)
 
     @staticmethod
     def password_hash(password: str) -> str:
@@ -1180,9 +1217,34 @@ class TrainerWindow(QMainWindow):
 
     def set_training_unlocked(self, unlocked: bool) -> None:
         self.training_unlocked = unlocked
+        always_editable = {"Epochs", "SplitMode", "ValidSplit", "TestSplit"}
+        with backend.STATE_LOCK:
+            backend_busy = bool(backend.STATE.busy)
         for key, widget in self.fields.items():
-            widget.setEnabled(unlocked or key == "Epochs")
+            widget.setEnabled(unlocked or key in always_editable)
+        for widget in (
+            self.scenario_threshold,
+            self.scenario_epochs,
+            self.scenario_max_cycles,
+            self.scenario_target_val,
+            self.scenario_min_moved,
+            self.scenario_patience,
+        ):
+            # Automatic training is intentionally independent from Training
+            # Access: it has its own guarded, reviewable workflow.
+            widget.setEnabled(not self.scenario_active and not backend_busy)
         self.release_model_button.setEnabled(unlocked)
+        self.export_onnx_button.setEnabled(unlocked)
+        self.auto_sort_predictions_button.setEnabled(unlocked and not backend_busy)
+        self.analyze_all_classes_button.setEnabled(unlocked and not backend_busy)
+        self.move_approved_predictions_button.setEnabled(
+            unlocked and not backend_busy and self.analysis_preview_ready
+        )
+        self.update_external_split_controls()
+        self.scenario_start_button.setEnabled(
+            not backend_busy and not self.scenario_active
+        )
+        self.update_prediction_apply_button_hint(unlocked, backend_busy)
         self.change_training_password_button.setEnabled(unlocked)
         self.lock_training_button.setEnabled(unlocked)
         if unlocked:
@@ -1191,7 +1253,7 @@ class TrainerWindow(QMainWindow):
             )
         else:
             self.training_access_status.setText(
-                "Locked. Only Epochs can be changed."
+                "Locked. Epochs and Data Split can be changed."
             )
 
     def unlock_training(self) -> None:
@@ -1210,6 +1272,18 @@ class TrainerWindow(QMainWindow):
 
     def lock_training(self) -> None:
         self.set_training_unlocked(False)
+
+    def update_prediction_apply_button_hint(self, unlocked: bool, busy: bool) -> None:
+        if not unlocked:
+            hint = "Locked in User mode. Enter the Training password to enable this action."
+        elif busy:
+            hint = "Another operation is running. Wait until it finishes."
+        else:
+            hint = (
+                "Review and apply the latest Run Model Analysis predictions. "
+                "If no completed analysis exists, the application will ask you to run it first."
+            )
+        self.auto_sort_predictions_button.setToolTip(hint)
 
     def change_training_password(self) -> None:
         if not self.training_unlocked:
@@ -1267,93 +1341,213 @@ class TrainerWindow(QMainWindow):
 
     def load_settings(self) -> None:
         state = backend.state_dict()
-        self.dataset.setText(state.get("dataset_path", ""))
+        dataset_path = str(state.get("dataset_path", "") or "")
+        models_root = str(state.get("models_root", "") or "")
+        if not models_root and dataset_path:
+            models_root = str(Path(dataset_path).resolve().parent)
+        self.models_root.setText(models_root)
+        self.populate_model_selector(dataset_path)
         values = dict(state.get("settings") or {})
         self.training_password_hash = str(
             values.pop(TRAINING_PASSWORD_HASH_KEY, "") or ""
         )
+        scenario_widgets = {
+            "AutoConfidence": self.scenario_threshold,
+            "AutoEpochs": self.scenario_epochs,
+            "AutoMaxCycles": self.scenario_max_cycles,
+            "AutoTargetVal": self.scenario_target_val,
+            "AutoMinMoved": self.scenario_min_moved,
+            "AutoPatience": self.scenario_patience,
+        }
+        for key, widget in scenario_widgets.items():
+            if key in values:
+                widget.setValue(int(values.pop(key)))
+        use_validation_path = bool(values.pop("UseValidationPath", False))
+        validation_path = str(values.pop("ValidationPath", "") or "")
+        use_test_path = bool(values.pop("UseTestPath", False))
+        test_path = str(values.pop("TestPath", "") or "")
+        use_shared_path = bool(
+            values.pop("UseSharedValidationTestPath", False)
+        )
+        if str(values.get("SplitMode", "")).strip().lower() == "group":
+            values["SplitMode"] = "stratified_random"
         defaults = {
-            "TrainingMode": "normal", "Epochs": 5, "BatchSize": 32, "ImgDim": 100,
-            "ValidSplit": "0.1", "Colour": "RGB", "ChooseModeMl": "BalancedCNN",
-            "Device": "C2S10", "LearningRate": "0.0005", "WeightDecay": "0.01",
-            "DropoutRate1": "0.4", "DropoutRate2": "0.6", "DropoutRate3": "0.7",
-            "L2Regularization": "0.01", "MonitorMetric": "val_loss",
-            "EarlyStoppingPatience": 10, "ReduceLRPatience": 5, "ReduceLRFactor": "0.5",
-            "SaveBestOnly": "True", "RestoreBestWeights": "True",
-            "UseEfficientLoader": "True", "MaxBatchSize": 64, "MaxImagesPerClass": 0,
-            "EfficientLoaderMinTotal": 10000, "EfficientLoaderMinClass": 1000,
-            "AutoBatchSizeThreshold": 15000, "UseMetricLearning": "False",
-            "MetricLearningType": "triplet", "EmbeddingDim": 128,
-            "TripletMargin": "0.5", "CenterLossAlpha": "0.5", "CenterLossFactor": "0.003",
+            "TrainingMode": "normal", "Epochs": 20, "BatchSize": 250, "ImgDim": 100,
+            "SplitMode": "stratified_random", "ValidSplit": "0.1", "TestSplit": "0.1",
+            "Colour": "RGB", "ChooseModeMl": "BalancedCNN",
+            "Initialization": "From Scratch",
         }
         defaults.update(values)
         for key, value in defaults.items():
             self.set_widget_value(key, value)
+        self.validation_path_edit.setText(validation_path)
+        self.test_path_edit.setText(test_path)
+        self.use_validation_path.setChecked(use_validation_path)
+        self.use_test_path.setChecked(use_test_path)
+        self.use_shared_validation_test_path.setChecked(use_shared_path)
+        self.sync_test_split(self.fields["ValidSplit"].text())
+        self.update_external_split_controls()
 
     def browse_dataset(self) -> None:
-        selected = QFileDialog.getExistingDirectory(self, "Select dataset folder", self.dataset.text() or str(ROOT))
+        selected = QFileDialog.getExistingDirectory(
+            self,
+            "Select Models folder",
+            self.models_root.text() or str(ROOT),
+        )
         if selected:
-            self.dataset.setText(selected)
+            self.models_root.setText(selected)
+            self.populate_model_selector()
 
-    def save_settings(self) -> None:
+    def populate_model_selector(self, selected_model: str = "") -> None:
+        result = backend.discover_model_folders(self.models_root.text().strip())
+        self.model_selector.blockSignals(True)
+        self.model_selector.clear()
+        for model in result.get("models", []):
+            self.model_selector.addItem(model["name"], model["path"])
+        selected_index = -1
+        if selected_model:
+            selected_path = str(Path(selected_model).resolve())
+            for index in range(self.model_selector.count()):
+                if str(Path(self.model_selector.itemData(index)).resolve()) == selected_path:
+                    selected_index = index
+                    break
+        if selected_index < 0 and self.model_selector.count():
+            selected_index = 0
+        self.model_selector.setCurrentIndex(selected_index)
+        self.model_selector.blockSignals(False)
+        self.active_model_changed()
+        if not result.get("ok"):
+            self.status.setPlainText(result.get("message", "Models folder not found."))
+        elif not result.get("models"):
+            self.status.setPlainText(
+                "No model folders found. Each model must be a subfolder "
+                "containing SAMPLES or model.keras/model.h5/model.onnx."
+            )
+
+    def active_model_changed(self) -> None:
+        selected = self.model_selector.currentData()
+        self.dataset.setText(str(selected or ""))
+
+    def save_settings(self) -> bool:
+        if not self.dataset.text().strip():
+            QMessageBox.warning(
+                self,
+                "Select Model",
+                "Select a model from the Model list first.",
+            )
+            return False
         settings = self.collect_settings()
+        settings.update(self.collect_scenario_settings())
         if self.training_password_hash:
             settings[TRAINING_PASSWORD_HASH_KEY] = self.training_password_hash
         result = backend.save_settings({
+            "models_root": self.models_root.text().strip(),
             "dataset_path": self.dataset.text().strip(),
             "settings": settings,
-            "use_loader_path": False,
         })
         self.status.setPlainText(result.get("status", "Settings saved"))
+        if not result.get("ok", True):
+            QMessageBox.warning(
+                self,
+                "Invalid Training Settings",
+                result.get("status", "Check the training settings."),
+            )
+            return False
         self.refresh_analysis_tree()
+        return True
 
     def apply_preset(self, mode: str) -> None:
-        if mode == "user":
-            return
         for key, value in PRESETS.get(mode, {}).items():
             self.set_widget_value(key, value)
 
     def start_training(self) -> None:
-        self.save_settings()
-        result = backend.start_training(self.collect_settings())
+        settings = self.collect_settings()
+        if not self.save_settings():
+            return
+        result = backend.start_training(settings)
+        if result.get("ok"):
+            self.fields["WeightSource"].clear()
         self.status.setPlainText(result.get("message", "Training requested"))
         if not result.get("ok"):
             QMessageBox.warning(self, "ML MicrOptik", result.get("message", "Training could not start."))
+
+    def stop_training(self) -> None:
+        result = backend.stop_training()
+        self.status.setPlainText(result.get("message", "Stop requested"))
+        if not result.get("ok"):
+            QMessageBox.information(
+                self,
+                "ML MicrOptik",
+                result.get("message", "Training is not running."),
+            )
 
     def release_model(self) -> None:
         backend.release_model_resources()
         self.status.setPlainText("Model resources released")
 
+    def export_selected_to_onnx(self) -> None:
+        if not self.save_settings():
+            return
+        result = backend.export_selected_model_to_onnx(
+            self.collect_settings()
+        )
+        self.status.setPlainText(result.get("message", "ONNX export finished"))
+        if not result.get("ok"):
+            QMessageBox.warning(
+                self,
+                "Export Selected to ONNX",
+                result.get("message", "ONNX export failed."),
+            )
+
     def refresh_state(self) -> None:
         state = backend.state_dict()
+        training_active = bool(state.get("training_active"))
+        stop_requested = bool(state.get("stop_requested"))
+        self.start_training_button.setEnabled(not bool(state.get("busy")))
+        busy = bool(state.get("busy"))
+        self.sort_button.setEnabled(not busy)
+        self.auto_sort_predictions_button.setEnabled(self.training_unlocked and not busy)
+        self.analyze_all_classes_button.setEnabled(self.training_unlocked and not busy)
+        self.move_approved_predictions_button.setEnabled(
+            self.training_unlocked and not busy and self.analysis_preview_ready
+        )
+        self.scenario_start_button.setEnabled(
+            not busy and not self.scenario_active
+        )
+        self.scenario_stop_button.setEnabled(self.scenario_active)
+        self.update_prediction_apply_button_hint(self.training_unlocked, busy)
+        self.stop_training_button.setEnabled(
+            training_active and not stop_requested
+        )
         self.status_pill.setText(state.get("status", "Ready"))
         self.status.setPlainText(state.get("progress") or state.get("status", ""))
         progress = int(float(state.get("progress_value") or 0))
         self.progress.setValue(max(0, min(100, progress)))
         metrics = state.get("metrics") or {}
         quality_summary = state.get("model_quality") or {}
-        quality_value = quality_summary.get("embedding_quality")
-        try:
-            quality_display = f"{float(quality_value) * 100:.2f}%"
-        except (TypeError, ValueError):
-            quality_display = "—"
+        def percentage(value):
+            try:
+                return f"{float(value) * 100:.2f}%"
+            except (TypeError, ValueError):
+                return "—"
+
         values = {
             "eta": state.get("eta") or "—",
             "epoch": state.get("epoch_info") or "—",
             "percent": f"{progress}%",
-            "loss": metrics.get("loss", "—"),
-            "accuracy": metrics.get("accuracy", "—"),
-            "val_loss": metrics.get("val_loss", "—"),
-            "val_accuracy": metrics.get("val_accuracy", "—"),
-            "quality": quality_display,
-            "silhouette": quality_summary.get("silhouette", "—"),
-            "distance_ratio": quality_summary.get("distance_ratio", "—"),
+            "accuracy": percentage(metrics.get("accuracy")),
+            "val_accuracy": percentage(metrics.get("val_accuracy")),
+            "test_accuracy": percentage(quality_summary.get("test_accuracy")),
+            "model_quality": percentage(
+                quality_summary.get("model_quality")
+            ),
         }
         captions = {
             "eta": "ETA", "epoch": "Epoch", "percent": "Progress %",
-            "loss": "Loss", "accuracy": "Train Class Acc", "val_loss": "Val Loss",
-            "val_accuracy": "Val Class Acc", "quality": "Embedding Quality",
-            "silhouette": "Silhouette", "distance_ratio": "Distance Ratio",
+            "accuracy": "Train Accuracy",
+            "val_accuracy": "Validation Accuracy",
+            "test_accuracy": "Test Accuracy",
+            "model_quality": "Model Quality",
         }
         for key, value in values.items():
             if isinstance(value, float):
@@ -1374,7 +1568,91 @@ class TrainerWindow(QMainWindow):
             if signature != self.analysis_result_signature:
                 self.analysis_result_signature = signature
                 self.populate_analysis_result(analysis)
+        if (
+            isinstance(analysis, dict)
+            and analysis.get("all_classes")
+            and not busy
+            and not self.scenario_active
+            and state.get("status") == "All-class analysis completed"
+        ):
+            all_class_signature = (
+                analysis.get("total", 0),
+                sum(len(images) for images in (analysis.get("predictions") or {}).values()),
+            )
+            if all_class_signature != self.all_class_preview_signature:
+                self.all_class_preview_signature = all_class_signature
+                self.apply_model_predictions_to_classes()
         self.refresh_console()
+        self.refresh_sort_results()
+        self.refresh_analysis_apply_result(state)
+        self.advance_auto_training_scenario(state)
+
+    def refresh_analysis_apply_result(self, state: dict | None = None) -> None:
+        state = state or backend.state_dict()
+        result = state.get("analysis_apply_result") or {}
+        if not result:
+            return
+        signature = (
+            result.get("status"),
+            result.get("processed"),
+            result.get("total"),
+            result.get("message"),
+        )
+        if signature == self.analysis_apply_result_signature:
+            return
+        self.analysis_apply_result_signature = signature
+        if result.get("status") == "running":
+            total = int(result.get("total") or 0)
+            processed = int(result.get("processed") or 0)
+            eta = result.get("eta") or "Calculating..."
+            self.analysis_move_summary.setText(
+                f"Working: {processed}/{total if total else '—'} | "
+                f"{int(result.get('percent') or 0)}% | {eta}"
+            )
+            return
+        self.populate_analysis_move_statistics(result.get("category_stats", []), preview=False)
+        if result.get("ok"):
+            self.analysis_move_summary.setText(
+                f"Completed | Moved: {result.get('moved', 0)} | Already correct: "
+                f"{result.get('unchanged', 0)} | Below threshold: "
+                f"{result.get('below_threshold', 0)} | Renamed: {result.get('renamed', 0)}"
+            )
+            self.analysis_result_signature = None
+            self.mosaic.clear()
+            remaining_analysis = state.get("analysis")
+            if isinstance(remaining_analysis, dict):
+                self.populate_analysis_result(remaining_analysis)
+            else:
+                self.refresh_analysis_tree()
+        else:
+            self.analysis_move_summary.setText(
+                f"Failed: {result.get('message', 'Unknown error')}"
+            )
+
+    def populate_analysis_move_statistics(self, statistics: list[dict], preview: bool) -> None:
+        self.analysis_move_results.clear()
+        self.analysis_move_results.headerItem().setText(4, "Will move" if preview else "Moved")
+        for statistic in statistics:
+            above_threshold = statistic.get("decision") == "Above threshold"
+            item = QTreeWidgetItem([
+                "Above threshold" if above_threshold else "Below threshold",
+                str(statistic.get("source_class", "")),
+                str(statistic.get("predicted_class", "")),
+                str(statistic.get("count", 0)),
+                str(statistic.get("moved", 0)),
+                str(statistic.get("already_correct", 0)),
+                (
+                    f"{float(statistic.get('confidence_min') or 0.0):.1%}–"
+                    f"{float(statistic.get('confidence_max') or 0.0):.1%} "
+                    f"(avg {float(statistic.get('confidence_avg') or 0.0):.1%})"
+                ),
+            ])
+            background = QColor("#173d2a") if above_threshold else QColor("#4a2025")
+            foreground = QColor("#8ff0b8") if above_threshold else QColor("#ff9ca6")
+            for column in range(self.analysis_move_results.columnCount()):
+                item.setBackground(column, QBrush(background))
+                item.setForeground(column, QBrush(foreground))
+            self.analysis_move_results.addTopLevelItem(item)
 
     def refresh_console(self) -> None:
         text = backend.read_log()
@@ -1386,6 +1664,8 @@ class TrainerWindow(QMainWindow):
     def refresh_analysis_tree(self) -> None:
         self.analysis_tree.clear()
         self.analysis_folder.clear()
+        current_target = self.move_target_class.currentText()
+        self.move_target_class.clear()
         root = backend.samples_dir()
         if root is None:
             self.analysis_tree.addTopLevelItem(QTreeWidgetItem(["SAMPLES folder not found", "0"]))
@@ -1401,7 +1681,40 @@ class TrainerWindow(QMainWindow):
             item.setData(0, ROLE_KIND, "folder")
             self.analysis_tree.addTopLevelItem(item)
             self.analysis_folder.addItem(node["name"], node["path"])
+            self.move_target_class.addItem(node["name"], node["path"])
+        self.analysis_tree.resizeColumnToContents(0)
+        self.analysis_tree.resizeColumnToContents(1)
+        QTimer.singleShot(0, self._fit_analysis_table)
+        target_index = self.move_target_class.findText(current_target)
+        if target_index >= 0:
+            self.move_target_class.setCurrentIndex(target_index)
         self.analysis_tree.expandAll()
+        self.analysis_selection_changed()
+
+    def _fit_analysis_table(self) -> None:
+        """Widen the class pane only when its actual contents need it."""
+        if not hasattr(self, "analysis_splitter"):
+            return
+        self.analysis_tree.resizeColumnToContents(0)
+        self.analysis_tree.resizeColumnToContents(1)
+        required_width = (
+            self.analysis_tree.columnWidth(0)
+            + self.analysis_tree.columnWidth(1)
+            + 28
+        )
+        sizes = self.analysis_splitter.sizes()
+        available_width = self.analysis_splitter.width()
+        if not sizes or available_width <= 0:
+            return
+        current_width = sizes[0]
+        if required_width <= current_width:
+            return
+        maximum_width = max(300, available_width - 420)
+        target_width = min(required_width, maximum_width)
+        if target_width > current_width:
+            self.analysis_splitter.setSizes(
+                [target_width, max(420, available_width - target_width)]
+            )
 
     def analysis_tree_clicked(self, item: QTreeWidgetItem) -> None:
         relative = item.data(0, ROLE_PATH)
@@ -1451,6 +1764,7 @@ class TrainerWindow(QMainWindow):
             self.mosaic.addItem(item)
 
     def populate_analysis_result(self, analysis: dict) -> None:
+        self.set_analyzed_class_name(str(analysis.get("folder") or ""))
         predictions = analysis.get("predictions") or {}
         self.analysis_tree.clear()
         for label in sorted(predictions, key=str.lower):
@@ -1459,13 +1773,392 @@ class TrainerWindow(QMainWindow):
             item.setData(0, ROLE_PATH, label)
             item.setData(0, ROLE_KIND, "prediction")
             self.analysis_tree.addTopLevelItem(item)
+        self.analysis_tree.resizeColumnToContents(0)
+        self.analysis_tree.resizeColumnToContents(1)
+        QTimer.singleShot(0, self._fit_analysis_table)
         if self.analysis_tree.topLevelItemCount():
             first = self.analysis_tree.topLevelItem(0)
             self.analysis_tree.setCurrentItem(first)
             self.show_prediction_images(str(first.data(0, ROLE_PATH)))
 
+    def set_analyzed_class_name(self, class_name: str) -> None:
+        normalized_name = Path(class_name).name if class_name else ""
+        self.last_analyzed_class_name = normalized_name
+        self.analyzed_class_label.setText(
+            f"Analyzed class: {normalized_name}" if normalized_name else "Analyzed class: —"
+        )
+
     def image_selected(self, item: QListWidgetItem) -> None:
         self.selected_image = str(item.data(ROLE_PATH) or "")
+
+    def analysis_selection_changed(self) -> None:
+        selected_count = len(self.mosaic.selectedItems())
+        self.selection_count.setText(
+            "No images selected"
+            if selected_count == 0
+            else f"{selected_count} image{'s' if selected_count != 1 else ''} selected"
+        )
+        self.move_to_class_button.setEnabled(
+            selected_count > 0 and self.move_target_class.count() > 0
+        )
+
+    def move_selected_images(self) -> None:
+        selected_paths = [
+            str(item.data(ROLE_PATH) or "")
+            for item in self.mosaic.selectedItems()
+            if item.data(ROLE_PATH)
+        ]
+        target_class = str(
+            self.move_target_class.currentData()
+            or self.move_target_class.currentText()
+            or ""
+        )
+        if not selected_paths:
+            QMessageBox.information(
+                self, "Move images", "Select one or more images first."
+            )
+            return
+        if not target_class:
+            QMessageBox.information(
+                self, "Move images", "Select the target class."
+            )
+            return
+        answer = QMessageBox.question(
+            self,
+            "Move images to another class",
+            (
+                f"Move {len(selected_paths)} selected image"
+                f"{'s' if len(selected_paths) != 1 else ''} to "
+                f"'{self.move_target_class.currentText()}'?\n\n"
+                "Existing files will not be overwritten."
+            ),
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        result = backend.move_images_to_class(selected_paths, target_class)
+        if not result.get("ok"):
+            QMessageBox.warning(
+                self,
+                "Move images",
+                result.get("message", "Move failed."),
+            )
+            return
+        moved_count = int(result.get("moved", 0))
+        message = f"Moved {moved_count} image{'s' if moved_count != 1 else ''}."
+        self.status.setPlainText(message)
+        result_state = result.get("state") or {}
+        result_analysis = result_state.get("analysis")
+        if isinstance(result_analysis, dict):
+            result_predictions = result_analysis.get("predictions") or {}
+            self.analysis_result_signature = (
+                result_analysis.get("folder", ""),
+                sum(len(images) for images in result_predictions.values()),
+                result_state.get("status", ""),
+            )
+        self.mosaic.clearSelection()
+        self.selected_image = ""
+        self.analysis_selection_changed()
+
+    def apply_model_predictions_to_classes(self) -> None:
+        if not self.training_unlocked:
+            return
+        threshold = self.analysis_move_threshold.value() / 100.0
+        preview = backend.preview_analysis_predictions(threshold)
+        if not preview.get("ok"):
+            QMessageBox.information(
+                self, "Apply model predictions", preview.get("message", "No analysis available.")
+            )
+            return
+        self.populate_analysis_move_statistics(preview.get("category_stats", []), preview=True)
+        self.analysis_move_summary.setText(
+            f"Preview | Will move: {preview.get('will_move', 0)} | Already correct: "
+            f"{preview.get('already_correct', 0)} | Below threshold: "
+            f"{preview.get('below_threshold', 0)}"
+        )
+        self.analysis_preview_ready = True
+        self.analysis_preview_threshold = threshold
+        self.move_approved_predictions_button.setEnabled(
+            self.training_unlocked and not backend.STATE.busy
+        )
+
+    def move_approved_predictions(self) -> None:
+        if not self.training_unlocked or not self.analysis_preview_ready:
+            return
+        threshold = float(self.analysis_preview_threshold or 0.0)
+        preview = backend.preview_analysis_predictions(threshold)
+        if not preview.get("ok"):
+            self.analysis_preview_ready = False
+            self.move_approved_predictions_button.setEnabled(False)
+            QMessageBox.information(
+                self, "Apply model predictions", preview.get("message", "No analysis available.")
+            )
+            return
+        confirmation = QMessageBox(self)
+        confirmation.setIcon(QMessageBox.Icon.Warning)
+        confirmation.setWindowTitle("Confirm image transfer")
+        confirmation.setText("Review the category statistics before confirming the transfer.")
+        confirmation.setInformativeText(
+            (
+                f"Analyzed images: {preview.get('analyzed', 0)}\n"
+                f"Confidence threshold: {threshold:.0%}\n"
+                f"Will move: {preview.get('will_move', 0)}\n"
+                f"Already correct: {preview.get('already_correct', 0)}\n"
+                f"Below threshold and left in place: {preview.get('below_threshold', 0)}\n\n"
+                "This physically changes the training dataset. Existing files will not be overwritten."
+            )
+        )
+        move_button = confirmation.addButton(
+            "Move Images Now", QMessageBox.ButtonRole.AcceptRole
+        )
+        confirmation.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+        confirmation.setDefaultButton(move_button)
+        confirmation.exec()
+        if confirmation.clickedButton() is not move_button:
+            self.analysis_move_summary.setText(
+                "Preview ready — transfer cancelled. No files were changed."
+            )
+            return
+        result = backend.start_apply_analysis_predictions(threshold)
+        if not result.get("ok"):
+            QMessageBox.warning(
+                self,
+                "Apply model predictions",
+                result.get("message", "Images could not be redistributed."),
+            )
+            return
+        self.analysis_apply_result_signature = None
+        self.analysis_preview_ready = False
+        self.move_approved_predictions_button.setEnabled(False)
+        self.analysis_move_results.clear()
+        self.analysis_move_summary.setText(
+            "Starting... 0% | ETA: calculating"
+        )
+        self.status.setPlainText(result.get("message", "Redistribution started."))
+
+    def analyze_all_classes(self) -> None:
+        if not self.training_unlocked:
+            return
+        self.analysis_preview_ready = False
+        self.all_class_preview_signature = None
+        self.move_approved_predictions_button.setEnabled(False)
+        self.analyze_all_classes_button.setEnabled(False)
+        self.analysis_move_results.clear()
+        self.analysis_move_summary.setText("Starting analysis of all classes...")
+        result = backend.start_analysis_all_classes(self.collect_settings())
+        if not result.get("ok"):
+            QMessageBox.warning(
+                self,
+                "Analyze all classes",
+                result.get("message", "Could not start analysis."),
+            )
+            return
+        self.status.setPlainText(result.get("message", "All-class analysis started."))
+
+    def start_auto_training_scenario(self) -> None:
+        if self.scenario_active:
+            self.scenario_status.setText("A scenario is already running.")
+            return
+        if backend.state_dict().get("busy"):
+            self.scenario_status.setText("Wait for the current operation to finish.")
+            return
+        # Keep the visible normal-training Epochs field and the scenario contract
+        # identical. This is also the exact value passed to backend.start_training.
+        self.set_widget_value("Epochs", self.scenario_epochs.value())
+        if not self.save_settings():
+            return
+        self.scenario_active = True
+        self.scenario_stage = "waiting_analysis"
+        self.scenario_cycle = 1
+        self.scenario_best_val = 0.0
+        self.scenario_stagnant_cycles = 0
+        self.scenario_last_moved = 0
+        self.scenario_config = self.collect_settings()
+        self.scenario_results.clear()
+        self.scenario_stop_button.setEnabled(True)
+        self._add_scenario_row("Analyzing", "Running")
+        self.scenario_status.setText("Cycle 1: analyzing all classes...")
+        backend.log_event(
+            "[scenario] started "
+            f"cycles={self.scenario_max_cycles.value()} "
+            f"epochs_per_cycle={self.scenario_epochs.value()} "
+            f"confidence={self.scenario_threshold.value()}% "
+            f"target_val={self.scenario_target_val.value()}%"
+        )
+        result = backend.start_analysis_all_classes(self.scenario_config)
+        if not result.get("ok"):
+            self._finish_scenario("Failed to start: " + result.get("message", "Unknown error"))
+
+    def stop_auto_training_scenario(self) -> None:
+        if not self.scenario_active:
+            return
+        self.scenario_active = False
+        if backend.state_dict().get("training_active"):
+            backend.stop_training()
+        self.scenario_stage = "stopped"
+        self.scenario_status.setText("Scenario stopped by operator.")
+        self.scenario_stop_button.setEnabled(False)
+
+    def _add_scenario_row(self, stage: str, status: str) -> None:
+        item = QTreeWidgetItem([
+            str(self.scenario_cycle), stage, f"{self.scenario_threshold.value()}%",
+            "—", "—", "—", str(self.scenario_epochs.value()), "—", status,
+        ])
+        self.scenario_results.addTopLevelItem(item)
+        self.scenario_current_row = item
+
+    def _update_scenario_row(self, **values) -> None:
+        columns = {
+            "stage": 1,
+            "moved": 3,
+            "correct": 4,
+            "below": 5,
+            "val": 7,
+            "status": 8,
+        }
+        for key, value in values.items():
+            if key in columns:
+                self.scenario_current_row.setText(columns[key], str(value))
+
+    def _start_scenario_training(self) -> None:
+        config = dict(self.scenario_config)
+        config["Epochs"] = self.scenario_epochs.value()
+        self.set_widget_value("Epochs", config["Epochs"])
+        self._update_scenario_row(stage="Training", status="Running")
+        self.scenario_status.setText(
+            f"Cycle {self.scenario_cycle}: training for {self.scenario_epochs.value()} epochs..."
+        )
+        result = backend.start_training(config)
+        if result.get("ok"):
+            self.scenario_stage = "waiting_training"
+            backend.log_event(
+                f"[scenario] cycle={self.scenario_cycle} training_started "
+                f"epochs={config['Epochs']}"
+            )
+        else:
+            self._finish_scenario("Training failed to start: " + result.get("message", ""))
+
+    def advance_auto_training_scenario(self, state: dict) -> None:
+        if not self.scenario_active or state.get("busy"):
+            if self.scenario_active:
+                stage_label = {
+                    "waiting_analysis": "analyzing all classes",
+                    "waiting_apply": "applying approved predictions",
+                    "waiting_training": "training",
+                }.get(self.scenario_stage, self.scenario_stage)
+                self.scenario_status.setText(
+                    f"Cycle {self.scenario_cycle}/{self.scenario_max_cycles.value()} • "
+                    f"{stage_label} • {state.get('progress') or 'working'} • "
+                    f"{state.get('eta') or 'ETA calculating'}"
+                )
+            return
+        if self.scenario_stage == "waiting_analysis":
+            analysis = state.get("analysis") or {}
+            if state.get("status") != "All-class analysis completed" or not analysis:
+                self._finish_scenario(state.get("progress") or "All-class analysis failed.")
+                return
+            threshold = self.scenario_threshold.value() / 100.0
+            preview = backend.preview_analysis_predictions(threshold)
+            if not preview.get("ok"):
+                self._finish_scenario(preview.get("message", "Preview failed."))
+                return
+            will_move = int(preview.get("will_move", 0))
+            already_correct = int(preview.get("already_correct", 0))
+            below = int(preview.get("below_threshold", 0))
+            self._update_scenario_row(
+                stage="Relabeling",
+                moved=will_move,
+                correct=already_correct,
+                below=below,
+                status="Applying",
+            )
+            if will_move < self.scenario_min_moved.value():
+                self._finish_scenario(
+                    f"Stopped: only {will_move} images qualified; minimum is "
+                    f"{self.scenario_min_moved.value()}."
+                )
+                return
+            result = backend.start_apply_analysis_predictions(threshold)
+            if result.get("ok"):
+                self.scenario_stage = "waiting_apply"
+                backend.log_event(
+                    f"[scenario] cycle={self.scenario_cycle} apply_started moved={will_move}"
+                )
+                self.scenario_status.setText(
+                    f"Cycle {self.scenario_cycle}: applying {will_move} predictions..."
+                )
+            else:
+                self._finish_scenario(result.get("message", "Relabeling failed."))
+        elif self.scenario_stage == "waiting_apply":
+            result = state.get("analysis_apply_result") or {}
+            if result.get("status") != "completed" or not result.get("ok"):
+                self._finish_scenario(result.get("message", "Relabeling failed."))
+                return
+            self.scenario_last_moved = int(result.get("moved", 0))
+            self._update_scenario_row(moved=self.scenario_last_moved)
+            self._start_scenario_training()
+        elif self.scenario_stage == "waiting_training":
+            if state.get("status") not in {"Training completed", "Training stopped safely"}:
+                self._finish_scenario(state.get("progress") or "Training failed.")
+                return
+            with backend.STATE_LOCK:
+                training_result = dict(backend.STATE.last_result or {})
+                final_metrics = dict(backend.STATE.metrics or {})
+            val_history = (training_result.get("history") or {}).get("val_accuracy") or []
+            val_accuracy = max([float(value) for value in val_history], default=float(final_metrics.get("val_accuracy") or 0.0))
+            self._update_scenario_row(
+                stage="Completed", val=f"{val_accuracy:.2%}", status="Completed"
+            )
+            if val_accuracy > self.scenario_best_val + 0.001:
+                self.scenario_best_val = val_accuracy
+                self.scenario_stagnant_cycles = 0
+            else:
+                self.scenario_stagnant_cycles += 1
+            if val_accuracy >= self.scenario_target_val.value() / 100.0:
+                self._finish_scenario(f"Target reached: validation accuracy {val_accuracy:.2%}.")
+            elif self.scenario_cycle >= self.scenario_max_cycles.value():
+                self._finish_scenario("Maximum number of cycles reached.")
+            elif self.scenario_stagnant_cycles >= self.scenario_patience.value():
+                self._finish_scenario("Stopped because validation accuracy no longer improves.")
+            else:
+                self.scenario_cycle += 1
+                self._add_scenario_row("Analyzing", "Running")
+                self.scenario_stage = "waiting_analysis"
+                self.scenario_status.setText(
+                    f"Cycle {self.scenario_cycle}: analyzing all classes..."
+                )
+                result = backend.start_analysis_all_classes(self.scenario_config)
+                if not result.get("ok"):
+                    self._finish_scenario(result.get("message", "Analysis failed to start."))
+
+    def _finish_scenario(self, message: str) -> None:
+        self.scenario_active = False
+        self.scenario_stage = "finished"
+        self.scenario_status.setText(message)
+        backend.log_event(
+            f"[scenario] finished cycle={self.scenario_cycle} reason={message}"
+        )
+        self.scenario_stop_button.setEnabled(False)
+        if hasattr(self, "scenario_current_row"):
+            self._update_scenario_row(status=message)
+
+    def open_analysis_folder(self) -> None:
+        relative_folder = str(
+            self.analysis_folder.currentData()
+            or self.analysis_folder.currentText()
+            or ""
+        )
+        if not relative_folder:
+            QMessageBox.information(
+                self, "Open folder", "Select an analysis folder first."
+            )
+            return
+        result = backend.open_samples_folder(relative_folder)
+        if not result.get("ok"):
+            QMessageBox.warning(
+                self,
+                "Open folder",
+                result.get("message", "Failed to open folder."),
+            )
 
     def analysis_mode_changed(self) -> None:
         model_mode = self.analysis_source.currentData() == "model"
@@ -1483,6 +2176,8 @@ class TrainerWindow(QMainWindow):
             return
         self.analysis_result_signature = None
         result = backend.start_analysis({"folder": folder, "config": self.collect_settings()})
+        if result.get("ok"):
+            self.set_analyzed_class_name(str(folder))
         self.status.setPlainText(result.get("message", "Analysis requested"))
 
     def clean_analysis(self) -> None:
@@ -1501,7 +2196,45 @@ class TrainerWindow(QMainWindow):
         result = backend.delete_image(self.selected_image)
         if not result.get("ok"):
             QMessageBox.warning(self, "ML MicrOptik", result.get("message", "Delete failed"))
+            return
+        deleted_path = self.selected_image
+        for row in range(self.mosaic.count() - 1, -1, -1):
+            item = self.mosaic.item(row)
+            if str(item.data(ROLE_PATH) or "") == deleted_path:
+                self.mosaic.takeItem(row)
+        self.selected_image = ""
+        self.analysis_selection_changed()
+
+    def delete_selected_images(self) -> None:
+        selected_paths = [
+            str(item.data(ROLE_PATH) or "")
+            for item in self.mosaic.selectedItems()
+            if item.data(ROLE_PATH)
+        ]
+        if not selected_paths:
+            QMessageBox.information(
+                self, "Delete images", "Select one or more images first."
+            )
+            return
+        answer = QMessageBox.question(
+            self,
+            "Delete selected images",
+            f"Delete {len(selected_paths)} selected image(s)?\n\nThis cannot be undone.",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        result = backend.delete_images(selected_paths)
+        if not result.get("ok"):
+            QMessageBox.warning(
+                self, "Delete images", result.get("message", "Delete failed.")
+            )
+        self.status.setPlainText(result.get("message", "Images deleted."))
+        self.mosaic.clearSelection()
+        self.selected_image = ""
+        self.analysis_selection_changed()
+        self.analysis_result_signature = None
         self.refresh_analysis_tree()
+        self.status.setPlainText("Image deleted.")
 
     def refresh_charts(self) -> None:
         self.figure.clear()
@@ -1541,8 +2274,13 @@ class TrainerWindow(QMainWindow):
             if item.widget() is not None:
                 item.widget().deleteLater()
         report = backend.metric_reports()
+        self.report_tooltip_widgets = []
         base = Path(backend.STATE.dataset_path) if backend.STATE.dataset_path else None
-        target_width = max(600, self.report_scroll.viewport().width() - 30)
+        viewport_height = self.report_scroll.viewport().height()
+        image_view_height = max(320, min(760, viewport_height - 90))
+        target_width = max(600, self.report_scroll.viewport().width() - 70)
+        target_height = max(280, image_view_height - 48)
+        class_count = self._report_class_count(base)
         loaded = 0
         total_height = 16
         if base:
@@ -1551,21 +2289,88 @@ class TrainerWindow(QMainWindow):
                 pixmap = QPixmap(str(path))
                 if pixmap.isNull():
                     continue
+                # Small/normal reports should remain compact and fit the
+                # window. Large taxonomies keep their generated resolution so
+                # their cells and labels remain readable and can be inspected
+                # through the nested scroll bars.
+                display_pixmap = pixmap
+                is_wide_matrix = path.name in {
+                    "confusion_matrix.png",
+                    "confusion_matrix_percent.png",
+                }
+                if (
+                    is_wide_matrix
+                    and class_count <= 15
+                    and pixmap.height() > target_height
+                ):
+                    # Keep both cell-dense confusion matrices wider so their
+                    # values remain readable; only these reports may scroll.
+                    display_pixmap = pixmap.scaled(
+                        max(
+                            target_width + 1,
+                            int(pixmap.width() * target_height / pixmap.height()),
+                        ),
+                        target_height,
+                        Qt.AspectRatioMode.KeepAspectRatio,
+                        Qt.TransformationMode.SmoothTransformation,
+                    )
+                elif class_count <= 15 and pixmap.width() > target_width:
+                    display_pixmap = pixmap.scaled(
+                        target_width,
+                        target_height,
+                        Qt.AspectRatioMode.KeepAspectRatio,
+                        Qt.TransformationMode.SmoothTransformation,
+                    )
+                elif class_count <= 15 and pixmap.height() > target_height:
+                    display_pixmap = pixmap.scaled(
+                        target_width,
+                        target_height,
+                        Qt.AspectRatioMode.KeepAspectRatio,
+                        Qt.TransformationMode.SmoothTransformation,
+                    )
                 card = QFrame()
                 card.setObjectName("card")
                 card_layout = QVBoxLayout(card)
-                caption = QLabel(file_info["name"])
+                caption = QLabel(
+                    file_info.get("display_name", file_info["name"])
+                )
                 caption.setStyleSheet("font-size: 14px; font-weight: 700; color: #e6edf3;")
                 image = QLabel()
                 image.setAlignment(Qt.AlignmentFlag.AlignCenter)
-                image.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-                scaled = pixmap.scaledToWidth(target_width, Qt.TransformationMode.SmoothTransformation)
-                image.setPixmap(scaled)
-                image.setFixedHeight(scaled.height())
-                card_height = scaled.height() + 62
-                card.setFixedHeight(card_height)
+                image.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+                image.setPixmap(display_pixmap)
+                descriptions = file_info.get("descriptions") or {}
+                tooltip = self._report_tooltip_html(
+                    descriptions,
+                    self.report_language,
+                )
+                for tooltip_widget in (card, caption, image):
+                    tooltip_widget.setToolTip(tooltip)
+                    tooltip_widget.setToolTipDuration(20000)
+                    self.report_tooltip_widgets.append(
+                        (tooltip_widget, descriptions)
+                    )
+
+                image_view = QScrollArea()
+                image_view.setFrameShape(QFrame.Shape.NoFrame)
+                image_view.setWidgetResizable(False)
+                image_view.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                image_view.setHorizontalScrollBarPolicy(
+                    Qt.ScrollBarPolicy.ScrollBarAsNeeded
+                )
+                image_view.setVerticalScrollBarPolicy(
+                    Qt.ScrollBarPolicy.ScrollBarAsNeeded
+                )
+                current_view_height = min(
+                    image_view_height, display_pixmap.height() + 24
+                )
+                image_view.setFixedHeight(max(240, current_view_height))
+                image_view.setWidget(image)
+
+                card_height = max(240, current_view_height) + 62
+                card.setMinimumHeight(card_height)
                 card_layout.addWidget(caption)
-                card_layout.addWidget(image)
+                card_layout.addWidget(image_view)
                 self.report_layout.addWidget(card)
                 total_height += card_height + self.report_layout.spacing()
                 loaded += 1
@@ -1578,6 +2383,29 @@ class TrainerWindow(QMainWindow):
         self.report_layout.addStretch(1)
         self.report_container.setMinimumHeight(total_height)
 
+    @staticmethod
+    def _report_class_count(base: Path | None) -> int:
+        if base is None:
+            return 0
+        report_path = base / "classification_report" / "classification_report.json"
+        try:
+            payload = json.loads(report_path.read_text(encoding="utf-8"))
+            report = payload.get("report") or {}
+            names = [
+                name
+                for name, values in report.items()
+                if isinstance(values, dict)
+                and name not in {"macro avg", "weighted avg"}
+            ]
+            if names:
+                return len(names)
+        except (OSError, ValueError, TypeError):
+            pass
+        try:
+            return len(backend.load_labels(base))
+        except (OSError, ValueError, TypeError):
+            return 0
+
     def on_tab_changed(self, index: int) -> None:
         name = self.tabs.tabText(index)
         if name == "Charts":
@@ -1586,14 +2414,23 @@ class TrainerWindow(QMainWindow):
             self.refresh_reports()
         elif name == "Analysis":
             self.refresh_analysis_tree()
+        elif name == "Sort by type":
+            self.refresh_sort_results()
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--screenshot", action="store_true")
     args = parser.parse_args()
+    if sys.platform == "win32":
+        # Give Windows a stable identity for taskbar grouping. Without this,
+        # a source/Python launch is grouped under the generic Python icon.
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            "MLMicrOptik.ModelBEANS"
+        )
     application = QApplication(sys.argv)
     application.setApplicationName("ML MicrOptik")
+    application.setWindowIcon(QIcon(str(ROOT / "AI.ico")))
     qdarktheme.setup_theme("dark", custom_colors={"primary": "#4cc9f0"})
     application.setStyleSheet(application.styleSheet() + APP_STYLE)
     window = TrainerWindow()

@@ -1,0 +1,706 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ML MicrOptik — Training Manual</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Segoe UI", Arial, sans-serif;
+      --bg:#0b0f14; --panel:#161b22; --panel2:#101720; --line:#30363d;
+      --text:#e6edf3; --muted:#9aa4af; --blue:#7dd3fc; --green:#86efac;
+      --yellow:#fde68a; --red:#fca5a5;
+    }
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth}
+    body{margin:0;background:var(--bg);color:var(--text);line-height:1.55}
+    header{position:sticky;top:0;z-index:10;display:flex;align-items:center;
+      justify-content:space-between;gap:14px;padding:12px 20px;background:var(--panel2);
+      border-bottom:1px solid var(--line)}
+    header h1{margin:0;font-size:21px}
+    button,a.button{border:1px solid #3b82f6;background:#1d4ed8;color:#fff;
+      border-radius:8px;padding:6px 11px;font-weight:700;cursor:pointer;
+      text-decoration:none;font-size:14px}
+    button.secondary,a.secondary{background:#21262d;border-color:var(--line)}
+    .layout{max-width:1280px;margin:auto;display:grid;
+      grid-template-columns:260px minmax(0,1fr);gap:18px;padding:18px}
+    nav{position:sticky;top:70px;align-self:start;background:var(--panel);
+      border:1px solid var(--line);border-radius:14px;padding:12px}
+    nav h2{font-size:15px;margin:2px 8px 8px;color:#fff}
+    nav a{display:block;color:#cbd5e1;text-decoration:none;padding:7px 9px;
+      border-radius:7px;font-size:14px}
+    nav a:hover{background:#20283a;color:#fff}
+    main{min-width:0}
+    article{display:none}
+    article.active{display:block}
+    section{scroll-margin-top:76px;background:var(--panel);border:1px solid var(--line);
+      border-radius:14px;padding:19px;margin-bottom:15px}
+    h2{color:var(--blue);margin:0 0 12px;font-size:22px}
+    h3{color:#fff;margin:20px 0 8px;font-size:17px}
+    p{margin:8px 0 12px}
+    ul,ol{padding-left:22px}
+    li{margin:6px 0}
+    code{background:#070a0e;color:#a5f3fc;border-radius:5px;padding:2px 5px}
+    table{width:100%;border-collapse:collapse;margin:12px 0}
+    th,td{border:1px solid var(--line);padding:9px;text-align:left;vertical-align:top}
+    th{background:#20283a;color:#fff}
+    .note,.warning,.good{border-left:4px solid #38bdf8;background:#0c2432;
+      padding:11px 13px;border-radius:7px;margin:12px 0}
+    .warning{border-color:#f59e0b;background:#30210b;color:#fff4cc}
+    .good{border-color:#22c55e;background:#102a1a;color:#dcfce7}
+    .formula{font-size:18px;font-weight:750;color:var(--green);text-align:center;
+      padding:12px;background:#07120c;border-radius:9px;margin:12px 0}
+    .muted{color:var(--muted)}
+    footer{text-align:center;color:var(--muted);font-size:12px;padding:8px 10px 24px}
+    @media(max-width:850px){
+      .layout{grid-template-columns:1fr}
+      nav{position:static}
+      header{align-items:flex-start}
+      table{font-size:13px}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>ML MicrOptik — Training Manual</h1>
+    <div>
+      <button class="secondary" onclick="language('uk')">UA</button>
+      <button onclick="language('en')">English</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav id="nav-en">
+      <h2>Navigation</h2>
+      <a href="#en-start">1. What is automated</a>
+      <a href="#en-defaults">2. Defaults and tuning steps</a>
+      <a href="#en-auto">3. Automatic parameters</a>
+      <a href="#en-data">4. Train / validation / test</a>
+      <a href="#en-split">5. Split Mode</a>
+      <a href="#en-settings">6. Visible settings</a>
+      <a href="#en-dataset">7. Dataset preparation</a>
+      <a href="#en-quality">8. Quality and charts</a>
+      <a href="#en-recipes">9. Recommended workflow</a>
+      <a href="#en-errors">10. Troubleshooting</a>
+    </nav>
+    <nav id="nav-uk" hidden>
+      <h2>Навігація</h2>
+      <a href="#uk-start">1. Що автоматизовано</a>
+      <a href="#uk-defaults">2. Значення і крок зміни</a>
+      <a href="#uk-auto">3. Автоматичні параметри</a>
+      <a href="#uk-data">4. Train / validation / test</a>
+      <a href="#uk-split">5. Split Mode</a>
+      <a href="#uk-settings">6. Видимі налаштування</a>
+      <a href="#uk-dataset">7. Підготовка датасету</a>
+      <a href="#uk-quality">8. Якість і графіки</a>
+      <a href="#uk-recipes">9. Порядок роботи</a>
+      <a href="#uk-errors">10. Діагностика проблем</a>
+    </nav>
+
+    <main>
+      <article id="manual-en" class="active">
+        <section id="en-start">
+          <h2>1. Can training parameters really be automatic?</h2>
+          <p>Yes, but automation is a safe starting policy, not a guarantee of a
+            perfect model. The program selects a tested profile from
+            <b>Quick</b>, <b>Normal</b>, or <b>Accurate</b>. Some decisions also
+            react to the dataset or validation result.</p>
+          <div class="note"><b>What it depends on:</b> the selected Training Mode,
+            architecture, image size, batch size, class counts, validation loss,
+            dataset size, available memory, and how different the classes really are.</div>
+          <div class="warning"><b>What cannot be automatic:</b> the program cannot
+            repair wrong labels, poor images, an unrepresentative dataset, or know
+            that two unrelated file names show the same physical granule when the
+            files contain no group information.</div>
+        </section>
+
+        <section id="en-defaults">
+          <h2>2. Recommended defaults and safe tuning steps</h2>
+          <p>These are both the factory values for a new project and the
+            recommended baseline. Saved project settings always override them.
+            “Step” means how
+            much to change one value between two controlled experiments. Change
+            only one group of settings at a time.</p>
+          <table>
+            <thead><tr><th>Visible setting</th><th>Recommended start</th><th>Useful range</th><th>Safe tuning step</th></tr></thead>
+            <tbody>
+              <tr><td>Training Mode</td><td><b>Normal</b></td><td>Quick / Normal / Accurate</td><td>Move one mode at a time</td></tr>
+              <tr><td>Epochs</td><td><b>20</b> for a first full run</td><td>10–200 or more; all requested epochs run</td><td>+10 for diagnosis, +20–30 for a mature dataset</td></tr>
+              <tr><td>BatchSize</td><td><b>250</b></td><td>250–4000 from the fixed list</td><td>Select one exact value in steps of 250: 250, 500, 750, …, 4000. If a larger value does not fit in GPU memory, select the next lower value.</td></tr>
+              <tr><td>ImgDim</td><td><b>100</b></td><td>32, 64, 100, 160, 200, 256</td><td>Select the exact image side from the fixed list; larger values require more GPU memory</td></tr>
+              <tr><td>Colour</td><td><b>RGB</b></td><td>RGB / GRAY</td><td>Change only after comparing a complete run</td></tr>
+              <tr><td>Architecture</td><td><b>BalancedCNN</b></td><td>Fast / Balanced / Complex / MobileNetV4 / ConvNeXt-Atto / EfficientNet-B0 / ResNet18</td><td>Change one architecture per controlled run</td></tr>
+              <tr><td>SplitMode</td><td><b>Stratified random</b></td><td>Stratified random / External paths</td><td>Use external paths for separately collected control data</td></tr>
+              <tr><td>Validation/Test split</td><td><b>0.10</b></td><td>0.05–0.20</td><td>TestSplit follows this value automatically</td></tr>
+            </tbody>
+          </table>
+          <div class="warning"><b>Do not optimize all values at once.</b> If
+            architecture, image size, split, and mode are changed together, it
+            becomes impossible to know which change improved or damaged quality.</div>
+        </section>
+
+        <section id="en-auto">
+          <h2>3. Automatic parameters</h2>
+          <h3>Exact automatic profiles</h3>
+          <table>
+            <thead><tr><th>Parameter</th><th>Quick</th><th>Normal</th><th>Accurate</th></tr></thead>
+            <tbody>
+              <tr><td>Initial learning rate</td><td>0.001</td><td><b>0.0005</b></td><td>0.0003</td></tr>
+              <tr><td>Weight decay</td><td>0.00001</td><td><b>0.0001</b></td><td>0.0001</td></tr>
+              <tr><td>Dropout 1 / 2 / 3</td><td>0.05 / 0.10 / 0.20</td><td><b>0.10 / 0.20 / 0.30</b></td><td>0.10 / 0.15 / 0.25</td></tr>
+              <tr><td>L2</td><td>0.00001</td><td><b>0.0001</b></td><td>0.0001</td></tr>
+              <tr><td>Automatic early stopping</td><td>Disabled</td><td><b>Disabled</b></td><td>Disabled</td></tr>
+              <tr><td>Reduce-LR patience</td><td>3 epochs</td><td><b>5 epochs</b></td><td>7 epochs</td></tr>
+              <tr><td>Reduce-LR factor</td><td>0.5</td><td><b>0.5</b></td><td>0.5</td></tr>
+              <tr><td>Maximum effective batch</td><td>No profile cap</td><td><b>No profile cap</b></td><td>No profile cap</td></tr>
+              <tr><td>Monitor</td><td colspan="3"><code>val_loss</code></td></tr>
+              <tr><td>Save/restore best weights</td><td colspan="3">Enabled</td></tr>
+              <tr><td>Reproducibility seed</td><td colspan="3">42 unless supplied by an imported professional configuration</td></tr>
+            </tbody>
+          </table>
+          <table>
+            <thead><tr><th>Parameter</th><th>What it does</th><th>How it is selected</th></tr></thead>
+            <tbody>
+              <tr><td><b>Learning rate</b></td><td>Controls the size of every optimizer update. Too high oscillates or destroys useful weights; too low learns very slowly.</td><td>Quick uses a larger start, Normal a balanced start, Accurate a smaller cautious start. It is reduced automatically when validation loss stops improving.</td></tr>
+              <tr><td><b>Dropout</b></td><td>Randomly disables part of the activations only during training. It reduces memorization but excessive dropout causes underfitting.</td><td>The architecture and Training Mode provide safe values for early, middle, and final blocks.</td></tr>
+              <tr><td><b>L2</b></td><td>Adds a penalty for large weights to the model loss.</td><td>Uses a conservative profile value. It is deliberately kept small because it works together with weight decay.</td></tr>
+              <tr><td><b>Weight decay</b></td><td>Regularizes weights through the optimizer. It is similar to L2 in purpose but is applied differently.</td><td>Quick uses minimal regularization; Normal and Accurate use a stronger but still conservative value.</td></tr>
+              <tr><td><b>Class weights</b></td><td>Gives more importance to rare classes so a large class does not dominate training.</td><td>Calculated from <b>train only</b>. Validation and test never influence the weights.</td></tr>
+              <tr><td><b>Seed</b></td><td>Fixes random split, shuffle, augmentation, and initial weights so the run can be reproduced.</td><td>A stable internal seed is used and recorded in the run manifest. The same seed improves reproducibility but cannot make GPU training bit-for-bit identical on every computer.</td></tr>
+              <tr><td><b>Callbacks</b></td><td>Save the best model and reduce learning rate on a plateau.</td><td>They monitor <code>val_loss</code> but do not stop the requested Epochs automatically.</td></tr>
+              <tr><td><b>Export</b></td><td>Saves the best Keras model and converts the final model for the application.</td><td>Runs after successful training using the product target already defined by the program.</td></tr>
+              <tr><td><b>Batch control</b></td><td>The visible BatchSize is the actual number of images requested per optimizer step.</td><td>There is no hidden profile cap. If the requested batch does not fit in GPU memory, training reports an explicit error and the operator must reduce BatchSize.</td></tr>
+            </tbody>
+          </table>
+          <h3>How the automatic decisions work</h3>
+          <ul>
+            <li><b>Effective batch</b> equals the visible BatchSize. For example, BatchSize 100 is executed as 100, provided it fits in GPU memory.</li>
+            <li><b>Class weight</b> is proportional to <code>train sample count / (class count × samples in this class)</code>. A class with fewer train images receives a larger weight.</li>
+            <li><b>Reduce LR</b>: after 3/5/7 epochs without better val_loss, the current learning rate is multiplied by 0.5.</li>
+            <li><b>Stop Training</b>: the operator requests a safe stop. The current epoch finishes, validation is recorded, and the best fully validated checkpoint is saved and exported.</li>
+            <li><b>Checkpoint</b>: a later worse epoch cannot replace the best validation checkpoint.</li>
+            <li><b>Export</b>: the run preserves configuration, split manifest, history, best Keras model, independent predictions, classification report and conversion output.</li>
+          </ul>
+          <h3>When an automatic profile should be changed</h3>
+          <ul>
+            <li>Use Quick only for checking data flow or comparing a simple hypothesis.</li>
+            <li>Use Normal until reports show a concrete limitation.</li>
+            <li>Use Accurate when Normal is stable, the dataset is clean, and validation still improves slowly.</li>
+            <li>Do not select Accurate merely because its name sounds better. On a small dataset it may take longer without improving the independent test.</li>
+          </ul>
+          <div class="good">For normal use select <b>Normal</b>. Change the visible
+            parameters only when the dataset, speed, or available memory requires it.</div>
+        </section>
+
+        <section id="en-data">
+          <h2>4. Why both Validation and Test?</h2>
+          <p>The dataset is divided into three non-overlapping parts:</p>
+          <table>
+            <thead><tr><th>Part</th><th>Purpose</th><th>May change model weights?</th></tr></thead>
+            <tbody>
+              <tr><td><b>Train</b></td><td>The model learns from these images.</td><td>Yes</td></tr>
+              <tr><td><b>Validation</b></td><td>Controls callbacks, finds overfitting, selects the best epoch.</td><td>No</td></tr>
+              <tr><td><b>Test</b></td><td>One independent final examination after training.</td><td>No, and it must not select the best epoch</td></tr>
+            </tbody>
+          </table>
+          <p>With <code>Validation/Test split=0.1</code>,
+            approximately 80% is train, 10% validation, and 10% test. For 1,000
+            images this is roughly 800 / 100 / 100.</p>
+          <div class="warning">If test data is repeatedly used to tune settings,
+            it stops being an independent test and becomes another validation set.</div>
+          <h3>Recommended values</h3>
+          <ul>
+            <li>Normal dataset: Validation/Test split 0.1.</li>
+            <li>Large dataset: 0.1 for each part is usually sufficient.</li>
+            <li>Small dataset: add data rather than reducing validation/test to almost zero.</li>
+            <li>TestSplit follows validation automatically; the selected value must be below 0.5.</li>
+          </ul>
+        </section>
+
+        <section id="en-split">
+          <h2>5. What Split Mode does</h2>
+          <h3>Stratified random — standard mode</h3>
+          <p>Images are shuffled randomly while preserving approximately the same
+            class proportions in train, validation, and test. Use it when every file
+            is genuinely an independent object.</p>
+          <h3>External paths — separate control datasets</h3>
+          <p>Enable validation and/or test with their checkboxes. Disabled paths are
+            visible but ignored. When both external paths are enabled, all main
+            SAMPLES images are used for training. If only one path is enabled, the
+            other holdout is created from main SAMPLES.</p>
+          <p>Use one path for validation and test splits that external dataset 50/50.
+            Entering the same path in both fields has the same result. Every external
+            dataset must contain exactly the same class folders as main SAMPLES.</p>
+          <div class="warning">Never reuse main SAMPLES as an external path. The
+            application rejects it because identical train and control images would leak.</div>
+          <table>
+            <thead><tr><th>Dataset</th><th>Recommended mode</th></tr></thead>
+            <tbody>
+              <tr><td>One main dataset only</td><td>Stratified random</td></tr>
+              <tr><td>Separate validation and test collections</td><td>External paths with two enabled paths</td></tr>
+              <tr><td>One external control collection</td><td>Use one path; automatic 50/50 split</td></tr>
+              <tr><td>Only external test is available</td><td>Enable test only; validation comes from main SAMPLES</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section id="en-settings">
+          <h2>6. Visible settings in detail</h2>
+          <ul>
+            <li><b>Training Mode:</b> Quick for a short experiment, Normal for standard work, Accurate for the final slower run.</li>
+            <li><b>Epochs:</b> requested passes. If set to 200, all 200 run unless Stop Training is pressed or a critical error/NaN occurs.</li>
+            <li><b>BatchSize:</b> images per optimizer step. Select 250–4000 in steps of 250. Lower it after a memory error.</li>
+            <li><b>ImgDim:</b> square input size. Larger preserves details but costs time and memory.</li>
+            <li><b>Colour:</b> RGB when colour matters; GRAY when only form/texture matters.</li>
+            <li><b>ChooseModeMl:</b> selects a custom compact CNN or one of four standard architectures: MobileNetV4, ConvNeXt-Atto, EfficientNet-B0, and ResNet18.</li>
+            <li><b>Validation/Test split:</b> one percentage; TestSplit follows it automatically.</li>
+            <li><b>SplitMode:</b> chooses standard random splitting or external control paths.</li>
+          </ul>
+          <h3>How to choose architecture</h3>
+          <table>
+            <thead><tr><th>Architecture</th><th>Use when</th><th>Relative rating</th></tr></thead>
+            <tbody>
+              <tr><td>FastCNN</td><td>Checking data flow, labels, split, and whether the task is learnable.</td><td>Maximum speed, minimum capacity.</td></tr>
+              <tr><td>BalancedCNN</td><td>Default production candidate for most datasets.</td><td>Balanced custom baseline.</td></tr>
+              <tr><td>ComplexCNN</td><td>Large clean dataset and difficult class boundaries.</td><td>High capacity; overfitting risk on small data.</td></tr>
+              <tr><td>MobileNetV4 (Conv-Small)</td><td>CPU/mobile/embedded inference and the smallest standard model. Uses Universal Inverted Bottlenecks.</td><td>Speed design 5/5; quality potential 4/5; about 2.52 M parameters.</td></tr>
+              <tr><td>ConvNeXt-Atto</td><td>Compact modern CNN for subtle texture and shape differences.</td><td>Speed design 3/5; quality potential 4/5; about 3.38 M parameters.</td></tr>
+              <tr><td>EfficientNet-B0</td><td>Strong widely used quality baseline with balanced depth, width, and resolution.</td><td>Speed design 4/5; quality potential 5/5; about 4.05 M parameters.</td></tr>
+              <tr><td>ResNet18</td><td>Stable classic residual baseline; often highly optimized on desktop GPUs.</td><td>Speed design 2/5; quality potential 3/5; about 11.19 M parameters.</td></tr>
+            </tbody>
+          </table>
+          <p><b>Measured reference on this workstation:</b> RTX 3080,
+            ImgDim 100, RGB, batch 32 inference was ResNet18 0.52,
+            MobileNetV4 0.87, ConvNeXt-Atto 1.18, and EfficientNet-B0
+            1.81 ms/image. CPU, ONNX Runtime, another GPU, or batch 1 can
+            change this order. The quality rating is architecture potential,
+            not measured dataset accuracy. Compare independent Test balanced
+            accuracy and per-class recall using the same split manifest and seed.</p>
+          <div class="note">All four standard models require ImgDim ≥ 32,
+            train locally from scratch, and never download pretrained weights.
+            A compatible saved model resumes its weights and optimizer state;
+            changing architecture, ImgDim, Colour, or class count creates a
+            protected backup and starts a compatible new model.</div>
+          <h3>How to choose image size</h3>
+          <p>Measure the smallest defect that must affect classification. It
+            should remain several pixels wide after resizing. If a defect becomes
+            1–2 pixels, increase ImgDim by 16 or 32. If the entire object shape is
+            sufficient, 64–100 may be faster and more stable.</p>
+          <h3>How to choose BatchSize</h3>
+          <p>Start at 32. Use 16 or 8 after an out-of-memory error. Try 64 only
+            when memory is stable and compare independent-test quality; a larger
+            batch is not automatically more accurate.</p>
+        </section>
+
+        <section id="en-dataset">
+          <h2>7. Dataset preparation requirements</h2>
+          <h3>Folder structure</h3>
+          <pre><code>ModelRoot/
+  SAMPLES/
+    Good/
+      image_001.bmp
+      image_002.bmp
+    Bad/
+      image_001.bmp
+      image_002.bmp</code></pre>
+          <p>Each direct folder inside <code>SAMPLES</code> is one class. The
+            folder name becomes the class name in Labels and reports.</p>
+          <h3>Minimum and recommended amount</h3>
+          <ul>
+            <li>Technical minimum for stratified train/validation/test: at least 3 images per class, but this is not enough for a useful model.</li>
+            <li>Initial diagnostic experiment: roughly 50–100 genuinely different objects per class.</li>
+            <li>Practical production start: several hundred independent objects per class.</li>
+            <li>Hard visual variability: collect different batches, days, lighting variation, positions, and acceptable production variation.</li>
+          </ul>
+          <h3>What “independent” means</h3>
+          <p>Ten consecutive frames of one granule are not ten independent
+            granules. Crops, rotations, and brightness variants of one source
+            image are also not independent test examples.</p>
+          <h3>Class balance</h3>
+          <p>Automatic class weights reduce imbalance during optimization, but
+            they cannot create missing visual diversity. A class with 30 nearly
+            identical images remains weak against a class with 2,000 varied images.</p>
+          <h3>Data audit before training</h3>
+          <ol>
+            <li>Open random images from every class.</li>
+            <li>Remove unreadable, empty, duplicate, and incorrectly labelled files.</li>
+            <li>Verify that background or camera position does not reveal the class by accident.</li>
+            <li>Keep production conditions in train, validation, and test, but keep related objects in one group.</li>
+          </ol>
+        </section>
+
+        <section id="en-quality">
+          <h2>8. Model Quality and chart interpretation</h2>
+          <div class="formula">Model Quality = 80% balanced test accuracy + 20% embedding separation</div>
+          <p><b>Balanced accuracy</b> gives each class equal importance even when
+            class sizes differ. <b>Embedding separation</b> checks whether the
+            independent-test classes form distinct feature clusters.</p>
+          <ul><li>Excellent: 85% or higher</li><li>Good: 70–84.9%</li>
+            <li>Needs improvement: 55–69.9%</li><li>Poor: below 55%</li></ul>
+          <p>Train accuracy, validation accuracy, and loss remain useful diagnostics
+            in Charts, but they are not substitutes for the independent test.</p>
+          <table>
+            <thead><tr><th>Observed behaviour</th><th>Likely cause</th><th>Action</th></tr></thead>
+            <tbody>
+              <tr><td>Train improves, validation worsens</td><td>Overfitting, leakage-free validation exposes memorization</td><td>Add diversity, simplify architecture, inspect labels; do not just add Epochs</td></tr>
+              <tr><td>Train and validation both remain poor</td><td>Underfitting, wrong labels, task not visible at current ImgDim</td><td>Audit data; increase ImgDim one step; then consider a stronger architecture</td></tr>
+              <tr><td>Validation excellent, test poor</td><td>Test distribution differs or settings were tuned repeatedly against validation</td><td>Audit split origin and collect a new untouched test set</td></tr>
+              <tr><td>Accuracy high, balanced accuracy low</td><td>Large classes dominate</td><td>Inspect per-class recall and add rare-class data</td></tr>
+              <tr><td>Loss becomes NaN or jumps strongly</td><td>Corrupt data, unstable optimization, numerical issue</td><td>Check files and rerun Normal; inspect the first failing epoch</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section id="en-recipes">
+          <h2>9. Recommended workflow</h2>
+          <ol>
+            <li>Remove corrupt images and verify every class label.</li>
+            <li>Decide whether separate control data exists; choose External paths when it does.</li>
+            <li>Start with Normal, BalancedCNN, BatchSize 250, and splits 0.1 / 0.1.</li>
+            <li>Run training and inspect Model Quality, confusion matrix, per-class recall, and Charts.</li>
+            <li>If one class is poor, add representative real examples of that class.</li>
+            <li>Use Accurate only after the data and split are correct.</li>
+            <li>Keep the generated manifest and independent test reports with the released model.</li>
+          </ol>
+        </section>
+
+        <section id="en-errors">
+          <h2>10. Troubleshooting and typical mistakes</h2>
+          <ul>
+            <li>Calling 99–100% train accuracy “perfect quality”.</li>
+            <li>Using random split for repeated frames of the same granule.</li>
+            <li>Changing settings after looking at the test result many times.</li>
+            <li>Using ComplexCNN on a tiny dataset.</li>
+            <li>Increasing Epochs instead of fixing incorrect or insufficient data.</li>
+            <li>Assuming automatic parameters can compensate for wrong labels.</li>
+          </ul>
+          <h3>Training does not start</h3>
+          <ul>
+            <li>Confirm that <code>SAMPLES</code> contains at least two non-empty class folders.</li>
+            <li>Confirm that every class has enough samples for the requested split.</li>
+            <li>Check that Validation/Test split is below 0.5.</li>
+            <li>For external paths, verify that enabled folders exist and match all training classes.</li>
+          </ul>
+          <h3>Out of GPU memory</h3>
+          <ol>
+            <li>Reduce BatchSize by one available step at a time, down to 250.</li>
+            <li>Reduce ImgDim by 16 or 32.</li>
+            <li>Use BalancedCNN or FastCNN.</li>
+            <li>Restart the trainer to release an old model from GPU memory.</li>
+          </ol>
+        </section>
+      </article>
+
+      <article id="manual-uk">
+        <section id="uk-start">
+          <h2>1. Чи справді параметри можна налаштовувати автоматично?</h2>
+          <p>Так, але автоматизація — це безпечна стартова політика, а не гарантія
+            ідеальної моделі. Програма вибирає перевірений профіль
+            <b>Quick</b>, <b>Normal</b> або <b>Accurate</b>. Частина рішень також
+            залежить від датасету та поведінки validation.</p>
+          <div class="note"><b>Від чого залежить:</b> від Training Mode,
+            архітектури, ImgDim, BatchSize, кількості зразків у класах,
+            validation loss, розміру датасету, доступної пам’яті та реальної
+            відмінності між класами.</div>
+          <div class="warning"><b>Що автоматизація не виправить:</b> неправильні
+            назви класів, погані картинки, нерепрезентативний датасет. Вона також
+            не може знати, що два файли — кадри однієї фізичної гранули, якщо у
+            файлах, назвах або папках немає жодної ознаки цього зв’язку.</div>
+        </section>
+
+        <section id="uk-defaults">
+          <h2>2. Рекомендовані значення та безпечний крок зміни</h2>
+          <p>Це одночасно заводські значення нового проєкту та рекомендований
+            старт. Збережені налаштування конкретного проєкту завжди мають
+            пріоритет. «Крок» означає, наскільки
+            змінювати параметр між двома контрольованими навчаннями. За один
+            експеримент змінюйте лише одну групу налаштувань.</p>
+          <table>
+            <thead><tr><th>Видимий параметр</th><th>Рекомендований старт</th><th>Робочий діапазон</th><th>Безпечний крок</th></tr></thead>
+            <tbody>
+              <tr><td>Training Mode</td><td><b>Normal</b></td><td>Quick / Normal / Accurate</td><td>Один режим за раз</td></tr>
+              <tr><td>Epochs</td><td><b>20</b> для першого повного запуску</td><td>10–200 або більше; виконуються всі задані епохи</td><td>+10 для діагностики, +20–30 для зрілого датасету</td></tr>
+              <tr><td>BatchSize</td><td><b>250</b></td><td>250–4000 із фіксованого списку</td><td>Вибирається одне точне значення з кроком 250: 250, 500, 750, …, 4000. Якщо більше значення не вміщується у GPU-пам’ять, виберіть наступне менше.</td></tr>
+              <tr><td>ImgDim</td><td><b>100</b></td><td>32, 64, 100, 160, 200, 256</td><td>Виберіть точну сторону зображення з фіксованого списку; більші значення потребують більше GPU-пам’яті</td></tr>
+              <tr><td>Colour</td><td><b>RGB</b></td><td>RGB / GRAY</td><td>Змінювати лише з порівнянням повного навчання</td></tr>
+              <tr><td>Архітектура</td><td><b>BalancedCNN</b></td><td>Fast / Balanced / Complex / MobileNetV4 / ConvNeXt-Atto / EfficientNet-B0 / ResNet18</td><td>Одна архітектура за контрольний запуск</td></tr>
+              <tr><td>SplitMode</td><td><b>Stratified random</b></td><td>Stratified random / External paths</td><td>External paths — для окремо зібраних контрольних даних</td></tr>
+              <tr><td>Validation/Test split</td><td><b>0.10</b></td><td>0.05–0.20</td><td>TestSplit автоматично повторює це значення</td></tr>
+            </tbody>
+          </table>
+          <div class="warning"><b>Не змінюйте все одночасно.</b> Якщо разом
+            змінити архітектуру, ImgDim, split і Training Mode, буде неможливо
+            визначити, що саме покращило або погіршило результат.</div>
+        </section>
+
+        <section id="uk-auto">
+          <h2>3. Автоматичні параметри</h2>
+          <h3>Точні значення автоматичних профілів</h3>
+          <table>
+            <thead><tr><th>Параметр</th><th>Quick</th><th>Normal</th><th>Accurate</th></tr></thead>
+            <tbody>
+              <tr><td>Початковий learning rate</td><td>0.001</td><td><b>0.0005</b></td><td>0.0003</td></tr>
+              <tr><td>Weight decay</td><td>0.00001</td><td><b>0.0001</b></td><td>0.0001</td></tr>
+              <tr><td>Dropout 1 / 2 / 3</td><td>0.05 / 0.10 / 0.20</td><td><b>0.10 / 0.20 / 0.30</b></td><td>0.10 / 0.15 / 0.25</td></tr>
+              <tr><td>L2</td><td>0.00001</td><td><b>0.0001</b></td><td>0.0001</td></tr>
+              <tr><td>Автоматична рання зупинка</td><td>Вимкнена</td><td><b>Вимкнена</b></td><td>Вимкнена</td></tr>
+              <tr><td>Reduce-LR patience</td><td>3 епохи</td><td><b>5 епох</b></td><td>7 епох</td></tr>
+              <tr><td>Reduce-LR factor</td><td>0.5</td><td><b>0.5</b></td><td>0.5</td></tr>
+              <tr><td>Максимальний фактичний batch</td><td>Без обмеження профілю</td><td><b>Без обмеження профілю</b></td><td>Без обмеження профілю</td></tr>
+              <tr><td>Контрольована метрика</td><td colspan="3"><code>val_loss</code></td></tr>
+              <tr><td>Зберігати/повертати найкращі ваги</td><td colspan="3">Увімкнено</td></tr>
+              <tr><td>Seed повторюваності</td><td colspan="3">42, якщо професійна імпортована конфігурація не задала інше</td></tr>
+            </tbody>
+          </table>
+          <table>
+            <thead><tr><th>Параметр</th><th>Що робить</th><th>Як вибирається</th></tr></thead>
+            <tbody>
+              <tr><td><b>Learning rate</b></td><td>Розмір кожної зміни ваг. Завеликий викликає коливання, замалий — дуже повільне навчання.</td><td>Quick має більший старт, Normal — збалансований, Accurate — менший обережний. При зупинці покращення val_loss значення автоматично зменшується.</td></tr>
+              <tr><td><b>Dropout</b></td><td>Під час навчання випадково вимикає частину активацій. Зменшує запам’ятовування, але завеликий викликає недонавчання.</td><td>Безпечні значення задаються архітектурою та Training Mode.</td></tr>
+              <tr><td><b>L2</b></td><td>Додає до loss штраф за великі ваги.</td><td>Використовується невелике профільне значення, бо L2 працює разом із weight decay.</td></tr>
+              <tr><td><b>Weight decay</b></td><td>Регуляризує ваги через optimizer. Мета схожа на L2, але механізм застосування інший.</td><td>Quick має мінімальну регуляризацію; Normal і Accurate — сильнішу, але обережну.</td></tr>
+              <tr><td><b>Ваги класів</b></td><td>Підсилюють рідкі класи, щоб великий клас не домінував.</td><td>Рахуються тільки з <b>train</b>. Validation і test на ваги не впливають.</td></tr>
+              <tr><td><b>Seed</b></td><td>Фіксує випадковий split, shuffle, augmentation і початкові ваги для повторюваності.</td><td>Стабільний внутрішній seed записується в manifest. Він покращує повторюваність, але не гарантує побітово однаковий GPU-результат на різних ПК.</td></tr>
+              <tr><td><b>Callbacks</b></td><td>Зберігають найкращу модель та зменшують learning rate на плато.</td><td>Контролюють <code>val_loss</code>, але автоматично не зупиняють задані Epochs.</td></tr>
+              <tr><td><b>Export</b></td><td>Зберігає найкращу Keras-модель і конвертує фінальну модель для програми.</td><td>Виконується після успішного навчання для вже визначеної цілі продукту.</td></tr>
+              <tr><td><b>Керування batch</b></td><td>Видимий BatchSize є реальною кількістю зображень за крок optimizer.</td><td>Прихованого обмеження профілю більше немає. Якщо batch не вміщується у пам’ять GPU, програма показує явну помилку, після чого оператор має зменшити BatchSize.</td></tr>
+            </tbody>
+          </table>
+          <h3>Як працюють автоматичні рішення</h3>
+          <ul>
+            <li><b>Фактичний batch</b> дорівнює видимому BatchSize. Наприклад, BatchSize 100 реально виконується як 100, якщо вміщується у пам’ять GPU.</li>
+            <li><b>Вага класу</b> пропорційна формулі <code>кількість train / (кількість класів × кількість зразків цього класу)</code>. Рідкісний train-клас отримує більшу вагу.</li>
+            <li><b>Reduce LR</b>: після 3/5/7 епох без покращення val_loss поточний learning rate множиться на 0.5.</li>
+            <li><b>Stop Training</b>: оператор запитує безпечну зупинку. Поточна епоха завершується, проходить validation, після чого зберігається та експортується найкращий повністю перевірений checkpoint.</li>
+            <li><b>Checkpoint</b>: пізніша гірша епоха не може перезаписати найкращу validation-модель.</li>
+            <li><b>Export</b>: зберігаються конфігурація, split manifest, history, найкраща Keras-модель, незалежні predictions, classification report і результат конвертації.</li>
+          </ul>
+          <h3>Коли змінювати автоматичний профіль</h3>
+          <ul>
+            <li>Quick використовуйте лише для перевірки потоку даних або швидкої гіпотези.</li>
+            <li>Normal залишайте основним, доки звіти не покажуть конкретне обмеження.</li>
+            <li>Accurate використовуйте, коли Normal стабільний, датасет чистий, а validation продовжує повільно покращуватися.</li>
+            <li>Не вибирайте Accurate тільки через назву. На малому датасеті він може працювати довше без покращення незалежного test.</li>
+          </ul>
+          <div class="good">Для звичайної роботи вибирайте <b>Normal</b>.
+            Видимі параметри змінюйте лише через реальну потребу датасету,
+            швидкості або пам’яті.</div>
+        </section>
+
+        <section id="uk-data">
+          <h2>4. Навіщо одночасно Validation і Test?</h2>
+          <p>Датасет ділиться на три частини, які не перетинаються:</p>
+          <table>
+            <thead><tr><th>Частина</th><th>Призначення</th><th>Змінює ваги моделі?</th></tr></thead>
+            <tbody>
+              <tr><td><b>Train</b></td><td>На цих картинках модель навчається.</td><td>Так</td></tr>
+              <tr><td><b>Validation</b></td><td>Керує callbacks, показує перенавчання, вибирає найкращу епоху.</td><td>Ні</td></tr>
+              <tr><td><b>Test</b></td><td>Один незалежний фінальний іспит після навчання.</td><td>Ні, і test не має вибирати найкращу епоху</td></tr>
+            </tbody>
+          </table>
+          <p>При <code>Validation/Test split=0.1</code>
+            приблизно 80% іде в train, 10% у validation і 10% у test.
+            Для 1 000 картинок це орієнтовно 800 / 100 / 100.</p>
+          <div class="warning">Якщо постійно підкручувати модель за результатом
+            test, він перестає бути незалежним і фактично стає другою validation.</div>
+          <h3>Рекомендовані значення</h3>
+          <ul>
+            <li>Звичайний датасет: Validation/Test split 0.1.</li>
+            <li>Великий датасет: 0.1 для кожної частини зазвичай достатньо.</li>
+            <li>Малий датасет: краще додати дані, а не зменшувати validation/test майже до нуля.</li>
+            <li>TestSplit автоматично дорівнює validation; вибране значення має бути менше 0.5.</li>
+          </ul>
+        </section>
+
+        <section id="uk-split">
+          <h2>5. Що робить Split Mode?</h2>
+          <h3>Stratified random — стандартний режим</h3>
+          <p>Картинки перемішуються випадково, але приблизна частка кожного класу
+            зберігається у train, validation і test. Використовуйте, коли кожен
+            файл справді показує окремий незалежний об’єкт.</p>
+          <h3>External paths — окремі контрольні датасети</h3>
+          <p>Validation і test вмикаються окремими чекбоксами. Вимкнений шлях видно,
+            але він ігнорується. Якщо активні обидва зовнішні шляхи, весь основний
+            SAMPLES використовується для train. Якщо активний один, інший holdout
+            формується з основного SAMPLES.</p>
+          <p>Use one path for validation and test випадково ділить зовнішній набір
+            50/50. Однакові шляхи у двох полях працюють так само. Назви класів у
+            зовнішньому наборі мають точно збігатися з основним SAMPLES.</p>
+          <div class="warning">Не використовуйте основний SAMPLES як зовнішній шлях.
+            Програма блокує це, щоб однакові train і контрольні картинки не створили leakage.</div>
+          <table>
+            <thead><tr><th>Датасет</th><th>Рекомендований режим</th></tr></thead>
+            <tbody>
+              <tr><td>Є лише один основний датасет</td><td>Stratified random</td></tr>
+              <tr><td>Є окремі validation і test</td><td>External paths із двома активними шляхами</td></tr>
+              <tr><td>Є один зовнішній контрольний набір</td><td>Use one path; автоматичний поділ 50/50</td></tr>
+              <tr><td>Є лише зовнішній test</td><td>Увімкнути тільки test; validation береться з основного SAMPLES</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section id="uk-settings">
+          <h2>6. Детальний опис видимих налаштувань</h2>
+          <ul>
+            <li><b>Training Mode:</b> Quick для короткої перевірки, Normal для звичайної роботи, Accurate для повільнішого фінального запуску.</li>
+            <li><b>Epochs:</b> задана кількість проходів. Якщо встановлено 200, виконуються всі 200, окрім Stop Training або критичної помилки/NaN.</li>
+            <li><b>BatchSize:</b> картинок за один крок optimizer. Вибирайте 250–4000 з кроком 250; зменшуйте після помилки пам’яті.</li>
+            <li><b>ImgDim:</b> квадратний розмір входу. Більший зберігає деталі, але потребує більше часу й пам’яті.</li>
+            <li><b>Colour:</b> RGB, якщо важливий колір; GRAY, якщо важлива лише форма або текстура.</li>
+            <li><b>ChooseModeMl:</b> вибирає власну компактну CNN або одну з чотирьох стандартних архітектур: MobileNetV4, ConvNeXt-Atto, EfficientNet-B0 і ResNet18.</li>
+            <li><b>Validation/Test split:</b> одна частка; TestSplit повторює її автоматично.</li>
+            <li><b>SplitMode:</b> вибирає стандартний random split або зовнішні контрольні шляхи.</li>
+          </ul>
+          <h3>Як вибрати архітектуру</h3>
+          <table>
+            <thead><tr><th>Архітектура</th><th>Коли використовувати</th><th>Відносний рейтинг</th></tr></thead>
+            <tbody>
+              <tr><td>FastCNN</td><td>Перевірка датасету, класів, split і можливості навчання.</td><td>Максимальна швидкість, мінімальна місткість.</td></tr>
+              <tr><td>BalancedCNN</td><td>Основний стартовий кандидат для більшості виробничих задач.</td><td>Збалансований власний baseline.</td></tr>
+              <tr><td>ComplexCNN</td><td>Великий чистий датасет і складна межа між класами.</td><td>Велика місткість; ризик перенавчання на малих даних.</td></tr>
+              <tr><td>MobileNetV4 (Conv-Small)</td><td>CPU/mobile/embedded і найменша стандартна модель. Використовує Universal Inverted Bottleneck.</td><td>Проєктна швидкість 5/5; потенціал якості 4/5; близько 2,52 млн параметрів.</td></tr>
+              <tr><td>ConvNeXt-Atto</td><td>Компактна сучасна CNN для тонких відмінностей текстури й форми.</td><td>Проєктна швидкість 3/5; потенціал якості 4/5; близько 3,38 млн параметрів.</td></tr>
+              <tr><td>EfficientNet-B0</td><td>Сильний поширений baseline зі збалансованою глибиною, шириною та роздільністю.</td><td>Проєктна швидкість 4/5; потенціал якості 5/5; близько 4,05 млн параметрів.</td></tr>
+              <tr><td>ResNet18</td><td>Стабільний класичний residual-baseline; часто чудово оптимізований для desktop GPU.</td><td>Проєктна швидкість 2/5; потенціал якості 3/5; близько 11,19 млн параметрів.</td></tr>
+            </tbody>
+          </table>
+          <p><b>Контрольний вимір на цьому ПК:</b> RTX 3080, ImgDim 100,
+            RGB, batch 32: ResNet18 — 0,52; MobileNetV4 — 0,87;
+            ConvNeXt-Atto — 1,18; EfficientNet-B0 — 1,81 мс/картинку.
+            CPU, ONNX Runtime, інша GPU або batch 1 можуть змінити порядок.
+            Рейтинг якості означає потенціал архітектури, а не точність на
+            вашому датасеті. Порівнюйте незалежний Test balanced accuracy та
+            recall класів при однакових split manifest і seed.</p>
+          <div class="note">Усі чотири стандартні моделі потребують ImgDim ≥ 32,
+            навчаються локально з нуля і не завантажують готові ваги.
+            Сумісна збережена модель продовжує навчання зі своїми вагами та
+            станом optimizer. Зміна архітектури, ImgDim, Colour або кількості
+            класів створює захищений backup і нову сумісну модель.</div>
+          <h3>Як вибрати ImgDim</h3>
+          <p>Визначте найменший дефект, який повинен впливати на класифікацію.
+            Після зменшення картинки він має залишатися шириною хоча б у кілька
+            пікселів. Якщо дефект перетворився на 1–2 пікселі, підніміть ImgDim
+            на 16 або 32. Якщо достатньо загальної форми, 64–100 працюватиме
+            швидше та стабільніше.</p>
+          <h3>Як вибрати BatchSize</h3>
+          <p>Починайте з 32. При помилці пам’яті використовуйте 16 або 8.
+            Значення 64 пробуйте лише при стабільній пам’яті та обов’язково
+            порівнюйте незалежний test: більший batch не означає кращу точність.</p>
+        </section>
+
+        <section id="uk-dataset">
+          <h2>7. Вимоги до підготовки датасету</h2>
+          <h3>Структура папок</h3>
+          <pre><code>ModelRoot/
+  SAMPLES/
+    Good/
+      image_001.bmp
+      image_002.bmp
+    Bad/
+      image_001.bmp
+      image_002.bmp</code></pre>
+          <p>Кожна безпосередня папка всередині <code>SAMPLES</code> — окремий
+            клас. Назва папки стає назвою класу в Labels і звітах.</p>
+          <h3>Мінімальна та рекомендована кількість</h3>
+          <ul>
+            <li>Технічний мінімум stratified train/validation/test — 3 картинки на клас, але цього недостатньо для корисної моделі.</li>
+            <li>Початковий діагностичний експеримент — приблизно 50–100 справді різних фізичних об’єктів на клас.</li>
+            <li>Практичний виробничий старт — декілька сотень незалежних об’єктів на клас.</li>
+            <li>Для складної варіативності потрібні різні партії, дні, допустимі зміни освітлення, положення та вигляду продукції.</li>
+          </ul>
+          <h3>Що означає «незалежний зразок»</h3>
+          <p>Десять послідовних кадрів однієї гранули — це не десять незалежних
+            гранул. Вирізки, повороти та зміни яскравості однієї вихідної
+            картинки також не є незалежними test-зразками.</p>
+          <h3>Баланс класів</h3>
+          <p>Автоматичні ваги класів зменшують вплив дисбалансу під час
+            оптимізації, але не створюють відсутню різноманітність. Клас із 30
+            майже однаковими фото все одно слабкий порівняно з класом із 2 000
+            різноманітних фото.</p>
+          <h3>Перевірка даних перед навчанням</h3>
+          <ol>
+            <li>Відкрийте випадкові картинки кожного класу.</li>
+            <li>Видаліть биті, порожні, дубльовані та неправильно підписані файли.</li>
+            <li>Переконайтеся, що фон або положення камери випадково не видають клас.</li>
+            <li>Зберігайте виробничу варіативність у train, validation і test, але пов’язані об’єкти тримайте в одній group.</li>
+          </ol>
+        </section>
+
+        <section id="uk-quality">
+          <h2>8. Model Quality та читання графіків</h2>
+          <div class="formula">Model Quality = 80% balanced test accuracy + 20% embedding separation</div>
+          <p><b>Balanced accuracy</b> дає кожному класу однакову вагу, навіть
+            якщо кількість картинок у класах різна. <b>Embedding separation</b>
+            перевіряє, чи незалежні test-зразки утворюють окремі кластери ознак.</p>
+          <ul><li>Excellent: 85% і вище</li><li>Good: 70–84.9%</li>
+            <li>Needs improvement: 55–69.9%</li><li>Poor: нижче 55%</li></ul>
+          <p>Train accuracy, validation accuracy і loss залишаються корисними
+            графіками діагностики, але не замінюють незалежний test.</p>
+          <table>
+            <thead><tr><th>Що видно</th><th>Ймовірна причина</th><th>Що робити</th></tr></thead>
+            <tbody>
+              <tr><td>Train покращується, validation погіршується</td><td>Перенавчання; чесна validation показує запам’ятовування</td><td>Додати різноманітність, спростити архітектуру, перевірити labels; не просто додавати Epochs</td></tr>
+              <tr><td>Train і validation обидві слабкі</td><td>Недонавчання, неправильні labels або дефект не видно при поточному ImgDim</td><td>Перевірити дані; підняти ImgDim на один крок; потім пробувати сильнішу архітектуру</td></tr>
+              <tr><td>Validation чудова, test слабкий</td><td>Інший розподіл test або надто багато підбору під validation</td><td>Перевірити походження split і зібрати новий недоторканий test</td></tr>
+              <tr><td>Accuracy висока, balanced accuracy низька</td><td>Великі класи домінують</td><td>Перевірити recall кожного класу та додати дані рідкісних класів</td></tr>
+              <tr><td>Loss стає NaN або різко стрибає</td><td>Биті дані, нестабільна оптимізація або числова проблема</td><td>Перевірити файли, повторити Normal і знайти першу проблемну епоху</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section id="uk-recipes">
+          <h2>9. Рекомендований порядок роботи</h2>
+          <ol>
+            <li>Видаліть биті картинки та перевірте правильність кожного класу.</li>
+            <li>Визначте, чи є окремі контрольні дані; якщо є — виберіть External paths.</li>
+            <li>Почніть з Normal, BalancedCNN, BatchSize 250 і split 0.1 / 0.1.</li>
+            <li>Після навчання перевірте Model Quality, confusion matrix, recall кожного класу та Charts.</li>
+            <li>Якщо певний клас слабкий — додайте його реальні репрезентативні приклади.</li>
+            <li>Accurate використовуйте лише після перевірки даних і split.</li>
+            <li>Зберігайте manifest та незалежні test reports разом із робочою моделлю.</li>
+          </ol>
+        </section>
+
+        <section id="uk-errors">
+          <h2>10. Діагностика проблем і типові помилки</h2>
+          <ul>
+            <li>Називати 99–100% train accuracy «ідеальною якістю».</li>
+            <li>Використовувати random split для повторних кадрів однієї гранули.</li>
+            <li>Багато разів змінювати параметри, орієнтуючись на test.</li>
+            <li>Використовувати ComplexCNN на дуже малому датасеті.</li>
+            <li>Збільшувати Epochs замість виправлення неправильних або недостатніх даних.</li>
+            <li>Очікувати, що автоматичні параметри компенсують неправильні класи.</li>
+          </ul>
+          <h3>Навчання не запускається</h3>
+          <ul>
+            <li>Перевірте, що <code>SAMPLES</code> має мінімум дві непорожні папки класів.</li>
+            <li>Перевірте, що в кожному класі достатньо зразків для вибраного split.</li>
+            <li>Validation/Test split має бути менше 0.5.</li>
+            <li>Активні зовнішні шляхи мають існувати й містити ті самі класи, що train.</li>
+          </ul>
+          <h3>Не вистачає GPU-пам’яті</h3>
+          <ol>
+            <li>Зменшуйте BatchSize на один доступний крок за раз, мінімум до 250.</li>
+            <li>Зменшіть ImgDim на 16 або 32.</li>
+            <li>Виберіть BalancedCNN або FastCNN.</li>
+            <li>Перезапустіть trainer, щоб звільнити пам’ять старої моделі.</li>
+          </ol>
+        </section>
+      </article>
+    </main>
+  </div>
+  <footer>Microptik BV · sales@microptik.eu · Software developer: Cherekh Yurii</footer>
+  <script>
+    function language(code) {
+      const ukrainian = code === 'uk';
+      document.getElementById('manual-en').classList.toggle('active', !ukrainian);
+      document.getElementById('manual-uk').classList.toggle('active', ukrainian);
+      document.getElementById('nav-en').hidden = ukrainian;
+      document.getElementById('nav-uk').hidden = !ukrainian;
+      document.documentElement.lang = code;
+      window.scrollTo({top:0, behavior:'smooth'});
+    }
+  </script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 
 
 a = Analysis(
-    ['installer_app.py'],
+    ['E:\\PROGRAM\\ML PY STGS_HTML\\QT\\installer_app.py'],
     pathex=[],
     binaries=[],
     datas=[],
@@ -35,5 +35,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=['..\\AI.ico'],
+    icon=['E:\\PROGRAM\\ML PY STGS_HTML\\AI.ico'],
 )

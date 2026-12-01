@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ML MicrOptik — повна інструкція оператора</title>
+  <style>
+    :root{
+      color-scheme:dark;
+      font-family:"Segoe UI",Arial,sans-serif;
+      --bg:#0b0f14;--panel:#161b22;--panel2:#101720;--line:#30363d;
+      --text:#e6edf3;--muted:#9aa4af;--blue:#7dd3fc;--green:#86efac;
+      --yellow:#fde68a;--red:#fca5a5
+    }
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth}
+    body{margin:0;background:var(--bg);color:var(--text);line-height:1.58}
+    header{position:sticky;top:0;z-index:5;display:flex;align-items:center;
+      justify-content:space-between;gap:16px;padding:13px 22px;background:var(--panel2);
+      border-bottom:1px solid var(--line)}
+    header h1{margin:0;font-size:21px}
+    header span{color:var(--muted);font-size:13px}
+    .layout{max-width:1440px;margin:auto;display:grid;grid-template-columns:270px minmax(0,1fr);
+      gap:18px;padding:18px}
+    nav{position:sticky;top:70px;align-self:start;background:var(--panel);
+      border:1px solid var(--line);border-radius:14px;padding:12px;max-height:calc(100vh - 90px);overflow:auto}
+    nav h2{font-size:15px;margin:2px 8px 8px;color:#fff}
+    nav a{display:block;color:#cbd5e1;text-decoration:none;padding:7px 9px;border-radius:7px;font-size:13px}
+    nav a:hover{background:#20283a;color:#fff}
+    main{min-width:0}
+    section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:21px;margin-bottom:16px;
+      scroll-margin-top:75px}
+    h2{color:var(--blue);margin:0 0 12px;font-size:23px}
+    h3{color:#fff;margin:21px 0 8px;font-size:17px}
+    h4{color:#dbeafe;margin:17px 0 7px;font-size:15px}
+    p{margin:8px 0 12px}
+    ul,ol{padding-left:23px}
+    li{margin:6px 0}
+    code{background:#070a0e;color:#a5f3fc;border-radius:5px;padding:2px 5px}
+    pre{background:#070a0e;border:1px solid var(--line);border-radius:9px;padding:13px;overflow:auto;color:#d1fae5}
+    table{width:100%;border-collapse:collapse;margin:13px 0;font-size:14px}
+    th,td{border:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top}
+    th{background:#20283a;color:#fff}
+    tr:nth-child(even) td{background:#131920}
+    .note,.warning,.good{border-left:4px solid #38bdf8;background:#0c2432;padding:11px 13px;border-radius:7px;margin:13px 0}
+    .warning{border-color:#f59e0b;background:#30210b;color:#fff4cc}
+    .good{border-color:#22c55e;background:#102a1a;color:#dcfce7}
+    .danger{border-color:#ef4444;background:#301216;color:#fee2e2}
+    .muted{color:var(--muted)}
+    figure{margin:16px 0 18px;background:#0f141b;border:1px solid var(--line);border-radius:11px;padding:9px}
+    figure img{display:block;width:100%;height:auto;max-height:780px;object-fit:contain;background:#070a0e;border-radius:7px}
+    figcaption{color:var(--muted);font-size:13px;padding:8px 4px 2px}
+    .button-table td:first-child{width:23%;font-weight:700;color:#dbeafe;white-space:nowrap}
+    .small-table{font-size:13px}
+    .small-table th,.small-table td{padding:7px 8px}
+    .formula{font-size:18px;font-weight:750;color:var(--green);text-align:center;padding:12px;background:#07120c;border-radius:9px;margin:13px 0}
+    .columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+    .card{border:1px solid var(--line);border-radius:10px;padding:12px;background:#10161e}
+    footer{text-align:center;color:var(--muted);font-size:12px;padding:7px 10px 28px}
+    @media(max-width:900px){.layout{grid-template-columns:1fr}nav{position:static;max-height:none}.columns{grid-template-columns:1fr}table{font-size:13px}}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>ML MicrOptik — повна інструкція оператора</h1>
+    <span>Українська версія · UI English · 12.09.2026</span>
+  </header>
+
+  <div class="layout">
+    <nav>
+      <h2>Зміст</h2>
+      <a href="#purpose">1. Призначення і правила</a>
+      <a href="#quick">2. Швидкий запуск</a>
+      <a href="#main">3. Головне вікно та Settings</a>
+      <a href="#buttons">4. Повний довідник кнопок</a>
+      <a href="#analysis">5. Analysis — головна частина</a>
+      <a href="#analysis-folders">5.1 Load from Folders</a>
+      <a href="#analysis-model">5.2 Run Model Analysis</a>
+      <a href="#analysis-move">5.3 Move to Class</a>
+      <a href="#analysis-delete">5.4 Видалення і Refresh</a>
+      <a href="#sort">6. Sort by type</a>
+      <a href="#charts">7. Charts</a>
+      <a href="#reports">8. Analysis Reports</a>
+      <a href="#console">9. Console</a>
+      <a href="#training">10. Training</a>
+      <a href="#methods">11. Методи та параметри</a>
+      <a href="#workflow">12. Правильний робочий процес</a>
+      <a href="#errors">13. Діагностика</a>
+      <a href="#files">14. Файли результатів</a>
+    </nav>
+
+    <main>
+      <section id="purpose">
+        <h2>1. Призначення програми та базові правила</h2>
+        <p><b>ML MicrOptik</b> працює з датасетом зображень: навчає модель класифікації,
+          перевіряє її на незалежному test-наборі, аналізує окрему папку, переносить
+          зображення між класами та сортує нові картинки за передбаченим типом.</p>
+        <div class="warning"><b>Головне правило:</b> програма не може виправити неправильні
+          labels, погане освітлення, биті файли або датасет, у якому немає потрібної
+          виробничої різноманітності. Автоматичні методи допомагають навчанню, але не
+          замінюють перевірку даних оператором.</div>
+        <table>
+          <thead><tr><th>Завдання</th><th>Де виконувати</th><th>Результат</th></tr></thead>
+          <tbody>
+            <tr><td>Вибрати модель і датасет</td><td>Ліва панель Settings</td><td>Вибраний model folder і його <code>SAMPLES</code></td></tr>
+            <tr><td>Показати картинки класу</td><td>Analysis → Load from Folders</td><td>Дерево класів і мозаїка мініатюр</td></tr>
+            <tr><td>Перевірити, як модель класифікує папку</td><td>Analysis → Run Model Analysis</td><td>Групи за передбаченим класом і confidence</td></tr>
+            <tr><td>Підготувати нові дані до навчання</td><td>Analysis → Move to Class</td><td>Файли фізично переміщені в правильний клас</td></tr>
+            <tr><td>Запустити навчання</td><td>Training</td><td>Збережена Keras-модель, test-звіти, ONNX</td></tr>
+            <tr><td>Розсортувати нові картинки</td><td>Sort by type</td><td>Копій/перезапису немає: картинки переміщені в output-підпапки</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="quick">
+        <h2>2. Швидкий запуск від нуля</h2>
+        <ol>
+          <li>Підготуйте папку з підпапками моделей. У кожній моделі має бути <code>SAMPLES</code>
+            або готовий model artifact.</li>
+          <li>Натисніть <b>Select Models Path</b> і виберіть батьківську папку моделей.</li>
+          <li>У списку <b>Available Models</b> виберіть потрібну підпапку.</li>
+          <li>Перевірте, що в ній є щонайменше дві непорожні папки класів у <code>SAMPLES</code>.</li>
+          <li>Відкрийте <b>Training</b>, введіть пароль доступу і натисніть <b>Unlock</b>, якщо треба змінити захищені поля.</li>
+          <li>Для першої перевірки використайте: <code>normal</code>, <code>BalancedCNN</code>,
+            <code>Epochs=20</code>, <code>BatchSize=250</code>, <code>ImgDim=100</code>,
+            <code>RGB</code>, <code>stratified_random</code>,
+            <code>Validation/Test split=0.1</code>. TestSplit встановлюється автоматично.</li>
+          <li>Натисніть <b>Save</b>, потім <b>Start Trainer</b>.</li>
+          <li>Після завершення відкрийте <b>Charts</b>, <b>Analysis Reports</b> і
+            <b>Analysis</b>. Оцінюйте не тільки загальну accuracy, а й recall кожного класу.</li>
+        </ol>
+        <div class="good"><b>Безпечна послідовність:</b> спочатку перевірити дані через
+          Analysis, потім зробити короткий Quick/Normal запуск, лише після цього
+          порівнювати архітектури або збільшувати розмір картинки.</div>
+      </section>
+
+      <section id="main">
+        <h2>3. Головне вікно та панель Settings</h2>
+        <figure>
+          <img src="docs/images/01-main-settings.png" alt="Головне вікно ML MicrOptik з панеллю Settings і вкладкою Analysis">
+          <figcaption>Рис. 1. Головне вікно. Зліва — вибір моделі, запуск і статус; справа — вкладки робочих операцій. Приклад знімка зроблено на тестовому датасеті, тому числа можуть відрізнятися.</figcaption>
+        </figure>
+        <table class="button-table">
+          <thead><tr><th>Елемент</th><th>Для чого</th><th>Як правильно користуватись</th></tr></thead>
+          <tbody>
+            <tr><td>Models Path</td><td>Батьківська папка, у якій програма шукає model folders.</td><td>Вибирайте папку рівнем вище за конкретну модель, а не саму папку <code>SAMPLES</code>.</td></tr>
+            <tr><td>Select Models Path</td><td>Відкриває вибір папки.</td><td>Після вибору дочекайтеся оновлення Available Models.</td></tr>
+            <tr><td>Available Models</td><td>Список знайдених підпапок моделей.</td><td>Виберіть назву моделі. Саме її шлях стає Dataset/Model folder.</td></tr>
+            <tr><td>Save</td><td>Перевіряє і записує вибрану модель та видимі налаштування у <code>settings.json</code>.</td><td>Натискайте після зміни параметрів. <b>Start Trainer</b> також зберігає налаштування автоматично.</td></tr>
+            <tr><td>Status / progress</td><td>Показує поточний стан, етап, прогрес і повідомлення.</td><td>При помилці спочатку прочитайте цей блок, потім вкладку Console.</td></tr>
+            <tr><td>Start Trainer</td><td>Запускає навчання у фоновому потоці.</td><td>Перед натисканням перевірте класові папки, split і вільну пам’ять.</td></tr>
+            <tr><td>Stop Training</td><td>Просить безпечно завершити навчання.</td><td>Поточна епоха закінчується; після цього зберігається найкращий повністю перевірений checkpoint.</td></tr>
+            <tr><td>ETA</td><td>Орієнтовний залишок часу.</td><td>Це оцінка за попередніми епохами, а не гарантія.</td></tr>
+            <tr><td>Epoch</td><td>Поточна/завершена епоха.</td><td>Під час навчання дивіться, чи прогрес рухається; при Stop буде статус Stopped.</td></tr>
+            <tr><td>Progress %</td><td>Відсоток виконання поточної операції.</td><td>Для training це наближено до кількості виконаних Epochs; для Analysis/Sort — оброблені файли.</td></tr>
+            <tr><td>Train Accuracy</td><td>Точність на даних, з яких модель навчається.</td><td>Не використовуйте її як фінальну якість: вона може бути високою через запам’ятовування.</td></tr>
+            <tr><td>Validation Accuracy</td><td>Точність на validation частині.</td><td>Порівнюйте з train і test; великий розрив часто вказує на перенавчання.</td></tr>
+            <tr><td>Test Accuracy</td><td>Точність незалежного test-звіту.</td><td>Це важливіше за train accuracy, але при дисбалансі додатково дивіться balanced accuracy і recall.</td></tr>
+            <tr><td>Model Quality</td><td>Підсумкова оцінка незалежного test і розділення embedding.</td><td>Читайте разом із confusion matrix та per-class recall, а не як єдину цифру.</td></tr>
+            <tr><td>Help</td><td>Відкриває вбудовану коротку довідку англійською та українською.</td><td>Для повного опису кожної кнопки користуйтеся цим HTML-посібником.</td></tr>
+          </tbody>
+        </table>
+        <figure>
+          <img src="docs/images/08-help.png" alt="Вбудована довідка ML MicrOptik українською мовою">
+          <figcaption>Рис. 1а. Вбудована кнопкою Help довідка. Виберіть вкладку «Українська» та потрібний розділ у лівій навігації.</figcaption>
+        </figure>
+      </section>
+
+      <section id="buttons">
+        <h2>4. Повний короткий довідник кнопок</h2>
+        <p>Назви залишені так, як вони відображаються в програмі. Це зручно для
+          оператора: можна знайти назву на екрані та одразу звірити її з таблицею.</p>
+        <table class="button-table">
+          <thead><tr><th>Вкладка</th><th>Кнопка / поле</th><th>Коли натискати</th><th>Що змінюється</th></tr></thead>
+          <tbody>
+            <tr><td>Analysis</td><td>Load Images</td><td>Для перегляду реальних папок класів.</td><td>Мозаїка заповнюється файлами вибраної папки.</td></tr>
+            <tr><td>Analysis</td><td>Run Analysis</td><td>Для пропуску зображень через вибрану модель.</td><td>Дерево перебудовується за передбаченими labels.</td></tr>
+            <tr><td>Analysis</td><td>Clean</td><td>Щоб прибрати результати поточного model analysis.</td><td>Очищується мозаїка та стан аналізу; файли на диску не видаляються.</td></tr>
+            <tr><td>Analysis</td><td>Delete Selected</td><td>Лише коли ви свідомо хочете видалити вибрані файли.</td><td>Файли видаляються фізично, операцію не можна скасувати.</td></tr>
+            <tr><td>Analysis</td><td>Open Folder</td><td>Щоб відкрити вибрану папку у Провіднику.</td><td>Запускається системний File Explorer.</td></tr>
+            <tr><td>Analysis</td><td>Refresh</td><td>Після ручної зміни файлів у Провіднику або після Move/Delete.</td><td>Оновлюються дерево, counts і список папок.</td></tr>
+            <tr><td>Analysis</td><td>Move to Class</td><td>Після вибору правильного target class і одного/декількох зображень.</td><td>Файли переміщуються між класами без перезапису наявного файлу.</td></tr>
+            <tr><td>Sort by type</td><td>Select Source Folder</td><td>Перед сортуванням нових зображень.</td><td>Вибирається джерело; беруться тільки файли безпосередньо в цій папці.</td></tr>
+            <tr><td>Sort by type</td><td>Select Output Folder</td><td>Перед сортуванням.</td><td>Вибирається окрема папка призначення.</td></tr>
+            <tr><td>Sort by type</td><td>Open Output Folder</td><td>Після Sort.</td><td>Відкриває папку з підпапками передбачених класів.</td></tr>
+            <tr><td>Sort by type</td><td>Sort</td><td>Коли вибрані source, output і збережена модель.</td><td>Модель класифікує та переміщує файли в output.</td></tr>
+            <tr><td>Sort by type</td><td>Refresh</td><td>Після завершення Sort.</td><td>Оновлює summary, кількість і preview по класах.</td></tr>
+            <tr><td>Charts</td><td>Refresh Charts</td><td>Після завершення training або зміни run.</td><td>Перемальовує Loss, Accuracy і Generalization Gap.</td></tr>
+            <tr><td>Analysis Reports</td><td>Refresh Reports</td><td>Після training або коли звіти з’явилися на диску.</td><td>Заново завантажує доступні PNG-звіти та додає прокрутку.</td></tr>
+            <tr><td>Training</td><td>Unlock / Lock</td><td>Unlock — для зміни захищених полів; Lock — після завершення налаштування.</td><td>Вмикає або вимикає розширені Training settings.</td></tr>
+            <tr><td>Training</td><td>Change Password</td><td>Після Unlock, щоб встановити власний пароль.</td><td>Зберігається hash нового пароля, сам пароль не записується.</td></tr>
+            <tr><td>Training</td><td>Release Model</td><td>Після важкого run або перед повторним запуском при нестачі GPU memory.</td><td>Вивільняє ресурси TensorFlow і запускає garbage collection.</td></tr>
+            <tr><td>Training</td><td>Export Selected to ONNX</td><td>Коли потрібну Keras-модель уже збережено і retraining не потрібен.</td><td>Замінює один runtime-файл <code>model.onnx</code> вибраною моделлю.</td></tr>
+            <tr><td>Training</td><td>Browse H5</td><td>Для одноразового імпорту legacy ModelBEANS weights.</td><td>Вибирає файл <code>.h5</code>/<code>.keras</code>; це джерело ініціалізації, не фінальний analysis artifact.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="analysis">
+        <h2>5. Analysis — головна частина інструкції</h2>
+        <div class="good"><b>Окрема інструкція для оператора:</b>
+          <a href="ANALYSIS_GUIDE_UA.html">Analysis Guide — очищення, перенесення та перевірка dataset</a>
+          містить ще простіші покрокові пояснення, виділення на скріншотах і вікна підтвердження Move/Delete.</div>
+        <p>Analysis має дві різні задачі. Їх не можна плутати:</p>
+        <table>
+          <thead><tr><th>Режим Image Source</th><th>Що робить</th><th>Коли застосовувати</th><th>Чого не робить</th></tr></thead>
+          <tbody>
+            <tr><td><b>Load from Folders</b></td><td>Показує зображення так, як вони фізично лежать у класових папках.</td><td>Аудит labels, вибір, ручне переміщення і видалення.</td><td>Не запускає модель і не показує confidence.</td></tr>
+            <tr><td><b>Run Model Analysis</b></td><td>Подає картинки вибраної папки в уже навчену модель і групує їх за передбаченим класом.</td><td>Перевірка роботи моделі на класі або незалежній папці.</td><td>Не змінює файли автоматично і не доводить, що передбачення правильне.</td></tr>
+          </tbody>
+        </table>
+        <div class="warning"><b>Не починайте з Move to Class наосліп.</b> Спочатку відкрийте
+          папку через Load from Folders і переконайтеся, що вибрані саме ті файли.
+          У режимі Run Model Analysis група з назвою prediction — це висновок моделі,
+          а не підтверджена людиною істина.</div>
+        <figure>
+          <img src="docs/images/02-analysis.png" alt="Analysis з деревом класів, мініатюрами та вибраними зображеннями">
+          <figcaption>Рис. 2. Analysis → Load from Folders. Ліворуч — Folder / class та Images; праворуч — мозаїка. У прикладі вибрано три зображення, тому активна кнопка Move to Class.</figcaption>
+        </figure>
+        <h3>Що означає кожна частина екрану Analysis</h3>
+        <table class="button-table">
+          <thead><tr><th>Частина</th><th>Пояснення</th></tr></thead>
+          <tbody>
+            <tr><td>Image Source</td><td>Перемикач задачі: фізичні папки або prediction моделі. При перемиканні напис кнопки змінюється на Load Images / Run Analysis.</td></tr>
+            <tr><td>Folder combo</td><td>Папка всередині <code>SAMPLES</code>, з якою працює Load Images, Run Analysis та Open Folder.</td></tr>
+            <tr><td>Folder / class</td><td>Дерево класів або prediction labels. Число праворуч — кількість доступних зображень у вузлі.</td></tr>
+            <tr><td>Мозаїка</td><td>Мініатюри з іменами файлів. Вона показує файли безпосередньо у вибраному каталозі.</td></tr>
+            <tr><td>Target class</td><td>Клас призначення для Move to Class. Вибирайте реальний правильний клас, не prediction з найвищою confidence автоматично.</td></tr>
+            <tr><td>No images selected / N images selected</td><td>Стан вибору. Якщо selected count дорівнює нулю, Move to Class вимкнена.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="analysis-folders">
+        <h2>5.1. Правильна робота в режимі Load from Folders</h2>
+        <ol>
+          <li>Відкрийте вкладку <b>Analysis</b>.</li>
+          <li>У <b>Image Source</b> залиште <b>Load from Folders</b>.</li>
+          <li>У другому списку виберіть клас або вкладену папку. Список будується з <code>SAMPLES</code>.</li>
+          <li>Натисніть <b>Load Images</b>. Картинки з’являться праворуч.</li>
+          <li>Клікніть клас у дереві, щоб перейти до іншої папки. Якщо файли змінювалися поза програмою, перед цим натисніть <b>Refresh</b>.</li>
+          <li>Перегляньте мініатюри та імена файлів. Помилковий label потрібно виправляти лише після людської перевірки.</li>
+        </ol>
+        <h3>Як вибирати картинки в мозаїці</h3>
+        <table>
+          <thead><tr><th>Дія</th><th>Результат</th><th>Коли зручно</th></tr></thead>
+          <tbody>
+            <tr><td>Звичайний клік</td><td>Вибір однієї картинки.</td><td>Перевірити один файл.</td></tr>
+            <tr><td>Ctrl + клік</td><td>Додає або прибирає окремі картинки.</td><td>Вибрати кілька помилкових файлів у різних місцях мозаїки.</td></tr>
+            <tr><td>Shift + клік</td><td>Вибирає неперервний діапазон.</td><td>Перенести послідовний блок.</td></tr>
+            <tr><td>Рамка мишею</td><td>Вибирає всі мініатюри, які потрапили в прямокутник.</td><td>Швидкий відбір групи поруч.</td></tr>
+          </tbody>
+        </table>
+        <div class="note"><b>Особливість вкладених group-папок:</b> число в колонці Images
+          рахує зображення всередині класу рекурсивно, а мозаїка показує файли, які лежать
+          безпосередньо у вибраному каталозі. Тому count може бути більшим за кількість
+          видимих мініатюр. Не робіть висновок про labels лише за count; для детальної
+          перевірки вкладених папок використовуйте Open Folder.</div>
+        <div class="note"><b>Після вибору:</b> текст N images selected показує кількість;
+          Target class визначає нову папку; Move to Class стає доступною. Усі selected
+          файли мають залишатися видимими для оператора до підтвердження.</div>
+      </section>
+
+      <section id="analysis-model">
+        <h2>5.2. Правильна робота в режимі Run Model Analysis</h2>
+        <figure>
+          <img src="docs/images/03-analysis-model.png" alt="Analysis у режимі Run Model Analysis з групами передбачених класів і confidence">
+          <figcaption>Рис. 3. Analysis → Run Model Analysis. Кількість біля prediction-класу — скільки зображень модель віднесла до нього; confidence видно в підписі мініатюри. Розкладка prediction buckets на цьому знімку ілюстраційна; під час реального запуску її заповнює вибрана модель.</figcaption>
+        </figure>
+        <ol>
+          <li>Переконайтеся, що вибрана модель збережена, а в model folder є сумісний Keras artifact і <code>Labels.txt</code>.</li>
+          <li>У <b>Image Source</b> виберіть <b>Run Model Analysis</b>.</li>
+          <li>У списку папок виберіть одну папку для перевірки.</li>
+          <li>Натисніть <b>Run Analysis</b>. Операція виконується у фоні; status/progress зліва показує хід.</li>
+          <li>Після завершення натисніть вузол prediction-класу у дереві. Праворуч будуть тільки картинки, які модель віднесла до цього класу.</li>
+          <li>Перегляньте low-confidence та очевидно неправильні передбачення. Людина визначає, чи треба переносити файл.</li>
+        </ol>
+        <h3>Як читати confidence</h3>
+        <p>Значення, наприклад <code>94.0%</code>, — це максимальна оцінка моделі для
+          вибраного класу. Це не ймовірність безпомилковості та не гарантія правильного
+          label. Низька confidence — сигнал для ручної перевірки; висока confidence
+          також може бути помилковою, якщо training data неповна або є leakage.</p>
+        <h3>Як програма оцінює окрему класову папку</h3>
+        <p>Верхня частина шляху вибраної папки сприймається як очікуваний label.
+          Тому якщо запускати Analysis на <code>SAMPLES/Good</code>, можна отримати
+          орієнтовну частку передбачень <code>Good</code>. Це локальна перевірка папки,
+          а не заміна незалежного test-звіту всієї моделі.</p>
+        <div class="warning"><b>Run Model Analysis не переміщує файли сам.</b> Він лише
+          формує prediction buckets у пам’яті. Фізична зміна структури диска відбувається
+          тільки після ручного вибору та натискання Move to Class або через Sort by type.</div>
+      </section>
+
+      <section id="analysis-move">
+        <h2>5.3. Move to Class — ручне виправлення класу</h2>
+        <p>Ця операція призначена для випадків, коли оператор переглянув картинку і
+          точно знає, що її label неправильний.</p>
+        <ol>
+          <li>Завантажте картинки через Load from Folders або відкрийте групу prediction після Run Model Analysis.</li>
+          <li>Виберіть тільки ті картинки, щодо яких рішення однозначне.</li>
+          <li>У <b>Target class</b> виберіть правильну папку класу.</li>
+          <li>Натисніть <b>Move to Class</b>.</li>
+          <li>У вікні підтвердження перевірте кількість і назву target class та підтвердіть.</li>
+          <li>Натисніть <b>Refresh</b>, щоб перевірити counts, і ще раз відкрийте target class.</li>
+        </ol>
+        <table>
+          <thead><tr><th>Ситуація</th><th>Що робить програма</th><th>Що має перевірити оператор</th></tr></thead>
+          <tbody>
+            <tr><td>Файл має унікальне ім’я</td><td>Переміщує у target class з тією самою назвою.</td><td>Що він дійсно належить target class.</td></tr>
+            <tr><td>У target уже є файл з такою назвою</td><td>Не перезаписує. Додає префікс source class і, за потреби, номер.</td><td>Після перенесення перевірити, чи не з’явився зайвий дубль.</td></tr>
+            <tr><td>Файл був у вкладеній batch/group-папці</td><td>Зберігає вкладену структуру папок.</td><td>Group-структура залишилася коректною для наступного навчання.</td></tr>
+            <tr><td>Файл уже в target class</td><td>Таку операцію пропускає або повідомляє, що всі вибрані файли вже там.</td><td>Не використовувати Move як спосіб дублювання.</td></tr>
+          </tbody>
+        </table>
+        <div class="good"><b>Після великого перенесення:</b> перезапустіть перевірку
+          dataset structure, оновіть Analysis і тільки потім запускайте training.
+          Зміна labels змінює статистику класів і може змінити результат моделі.</div>
+      </section>
+
+      <section id="analysis-delete">
+        <h2>5.4. Clean, Delete Selected, Open Folder і Refresh</h2>
+        <table class="button-table">
+          <thead><tr><th>Кнопка</th><th>Точна дія</th><th>Важливе попередження</th></tr></thead>
+          <tbody>
+            <tr><td>Clean</td><td>Скидає поточний model analysis, очищує мозаїку та повертає перегляд папок.</td><td>Не видаляє картинки з диска.</td></tr>
+            <tr><td>Delete Selected</td><td>Видаляє всі selected файли після підтвердження.</td><td><b>Не можна скасувати.</b> Перед підтвердженням перевірте count і самі мініатюри.</td></tr>
+            <tr><td>Open Folder</td><td>Відкриває поточно вибрану папку <code>SAMPLES</code> у Провіднику.</td><td>Не змінює дані, але зміни в Провіднику потребують Refresh у програмі.</td></tr>
+            <tr><td>Refresh</td><td>Повторно читає структуру класів і кількість зображень.</td><td>Не запускає модель і не перебудовує classification report.</td></tr>
+          </tbody>
+        </table>
+        <div class="danger note"><b>Delete Selected — незворотна операція.</b> Якщо треба
+          просто прибрати картинку з поточного перегляду, натисніть Clean або виберіть
+          інший вузол. Не натискайте Delete для тимчасового приховування.</div>
+      </section>
+
+      <section id="sort">
+        <h2>6. Вкладка Sort by type</h2>
+        <figure>
+          <img src="docs/images/09-sort.png" alt="Вкладка Sort by type з полями source, output і таблицею результатів">
+          <figcaption>Рис. 4. Sort by type. Source і Output мають бути різними папками; у таблиці після запуску з’являться Type, Images і Preview.</figcaption>
+        </figure>
+        <p>Sort призначений для нових зображень, які ще не лежать у класових папках.
+          Вибрана модель класифікує їх і переміщує у підпапки output за передбаченими
+          labels.</p>
+        <ol>
+          <li>Натисніть <b>Select Source Folder</b> і виберіть папку з новими картинками.</li>
+          <li>Натисніть <b>Select Output Folder</b> і виберіть іншу папку.</li>
+          <li>Натисніть <b>Sort</b>. У source беруться тільки файли зображень, які лежать безпосередньо в цій папці; вкладені папки не скануються.</li>
+          <li>Слідкуйте за Processed, Moved, Errors у summary та за progress.</li>
+          <li>Натисніть <b>Refresh</b>, після чого <b>Open Output Folder</b> для ручної перевірки.</li>
+        </ol>
+        <table class="button-table">
+          <thead><tr><th>Елемент</th><th>Пояснення</th></tr></thead>
+          <tbody>
+            <tr><td>Source folder</td><td>Вхідні картинки. Source і Output не можуть бути тією самою папкою.</td></tr>
+            <tr><td>Output folder</td><td>Місце, де програма створює підпапки класів.</td></tr>
+            <tr><td>Processed</td><td>Скільки файлів уже оброблено з загальної кількості.</td></tr>
+            <tr><td>Moved</td><td>Скільки файлів успішно переміщено.</td></tr>
+            <tr><td>Errors</td><td>Скільки файлів не вдалося обробити.</td></tr>
+            <tr><td>Type / Images / Preview</td><td>Передбачений клас, кількість файлів у ньому та приклад зображення.</td></tr>
+          </tbody>
+        </table>
+        <div class="warning">Sort — це модельне рішення, не ручне сортування. Для критичних
+          labels після операції відкрийте output і перевірте помилки/низьку confidence.
+          Якщо у вихідній папці вже є файл з таким іменем, він не перезаписується, а
+          отримує безпечне нове ім’я.</div>
+      </section>
+
+      <section id="charts">
+        <h2>7. Вкладка Charts</h2>
+        <figure>
+          <img src="docs/images/04-charts.png" alt="Графіки Loss, Accuracy і Generalization Gap">
+          <figcaption>Рис. 5. Charts. Ілюстраційний приклад графіків із навчального history; фактичні криві з’являються після training і залежать від конкретного run.</figcaption>
+        </figure>
+        <p>Натисніть <b>Refresh Charts</b> після завершення навчання. Вкладка має три
+          графіки:</p>
+        <table>
+          <thead><tr><th>Графік</th><th>Що показує</th><th>Як читати</th></tr></thead>
+          <tbody>
+            <tr><td>Loss</td><td>Train loss і val_loss по епохах.</td><td>Train loss зазвичай падає. Якщо val_loss після мінімуму росте, почалося перенавчання.</td></tr>
+            <tr><td>Accuracy</td><td>Train accuracy і val_accuracy.</td><td>Стабільний великий розрив між train і validation означає слабке узагальнення.</td></tr>
+            <tr><td>Generalization Gap</td><td><code>accuracy − val_accuracy</code>.</td><td>Чим більший позитивний gap, тим сильніше модель запам’ятовує train.</td></tr>
+          </tbody>
+        </table>
+        <div class="note">Charts — діагностика процесу training. Фінальне рішення приймайте
+          за незалежним test report і per-class recall.</div>
+      </section>
+
+      <section id="reports">
+        <h2>8. Вкладка Analysis Reports</h2>
+        <figure>
+          <img src="docs/images/05-reports.png" alt="Вкладка Analysis Reports з незалежним test графіком">
+          <figcaption>Рис. 6. Analysis Reports. Кожен звіт показується окремою карткою; довгі звіти переглядаються вертикальною прокруткою.</figcaption>
+        </figure>
+        <p>Натисніть <b>Refresh Reports</b>, щоб перечитати звіти з model folder.
+          Звіти генеруються на основі незалежного test split, а не випадкового
+          перегляду поточної папки.</p>
+        <table class="small-table">
+          <thead><tr><th>Звіт</th><th>Для чого використовувати</th><th>На що дивитись</th></tr></thead>
+          <tbody>
+            <tr><td>Actual samples vs model predictions</td><td>Порівняти кількість реальних і передбачених samples.</td><td>Систематичне недо-/пере-передбачення певного класу.</td></tr>
+            <tr><td>Confusion matrix — sample count</td><td>Показує, які класи плутаються за кількістю.</td><td>Великі позадіагональні клітинки.</td></tr>
+            <tr><td>Confusion matrix — recall percentage</td><td>Нормалізує помилки всередині кожного реального класу.</td><td>Низький recall конкретного класу, навіть якщо загальна accuracy висока.</td></tr>
+            <tr><td>Precision, recall and F1 by class</td><td>Розділяє якість прогнозів по кожному класу.</td><td>Recall для пропусків дефекту, precision для false alarms, F1 як баланс.</td></tr>
+            <tr><td>Confidence of correct and incorrect predictions</td><td>Порівнює впевненість правильних і неправильних рішень.</td><td>Висока confidence у помилкових рішеннях — небезпечний сигнал.</td></tr>
+            <tr><td>Embedding distribution — independent test</td><td>Показує розподіл ознак test-зразків.</td><td>Чи утворюють класи відокремлені кластери.</td></tr>
+            <tr><td>Embedding samples by class</td><td>Показує кількість embedding-зразків по класах.</td><td>Чи достатньо test-представлення для кожного класу.</td></tr>
+            <tr><td>Mean distance inside each class</td><td>Внутрішня компактність класу.</td><td>Дуже розсіяний клас може бути неоднорідним.</td></tr>
+            <tr><td>Distance between class centers</td><td>Відстань між центрами класів.</td><td>Малі відстані означають близькі, важкі для розділення класи.</td></tr>
+            <tr><td>Similarity heatmap — independent test samples</td><td>Схожість між окремими test-зразками.</td><td>Небажані високі similarity між різними labels.</td></tr>
+            <tr><td>Class similarity heatmap — class centers</td><td>Схожість між центрами класів.</td><td>Класи з надто схожими центрами можуть плутатися.</td></tr>
+          </tbody>
+        </table>
+        <div class="warning">Не змінюйте параметри десятки разів, орієнтуючись на той самий
+          test-звіт. Якщо test використовується для підбору, він поступово перестає бути
+          незалежним і перетворюється на validation.</div>
+      </section>
+
+      <section id="console">
+        <h2>9. Вкладка Console</h2>
+        <figure>
+          <img src="docs/images/06-console.png" alt="Вкладка Console з журналом запуску">
+          <figcaption>Рис. 7. Console. Поле доступне тільки для читання й показує журнал програми.</figcaption>
+        </figure>
+        <p>Console не має кнопок керування. Вона автоматично оновлюється та містить
+          події вибору settings, training, analysis, sorting, помилки й traceback.</p>
+        <table>
+          <thead><tr><th>Фрагмент журналу</th><th>Значення</th><th>Що робити</th></tr></thead>
+          <tbody>
+            <tr><td><code>[load_settings]</code></td><td>Програма прочитала settings.json.</td><td>Перевірити dataset_path, якщо модель не та.</td></tr>
+            <tr><td><code>[progress]</code></td><td>Іде training progress callback.</td><td>Слідкувати за останньою епохою та val_loss.</td></tr>
+            <tr><td><code>[analyze]</code></td><td>Окрема картинка отримала prediction.</td><td>Шукати перші помилки або __error__.</td></tr>
+            <tr><td><code>[sort] error</code> / <code>[worker] error</code></td><td>Операція не завершилася штатно.</td><td>Скопіювати текст помилки разом зі статусом для діагностики.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="training">
+        <h2>10. Вкладка Training</h2>
+        <figure>
+          <img src="docs/images/07-training.png" alt="Вкладка Training з доступом, профілями й параметрами">
+          <figcaption>Рис. 8. Training. У заблокованому стані Epochs доступний для зміни, а решта захищених полів вимкнена.</figcaption>
+        </figure>
+        <h3>Training Access</h3>
+        <table class="button-table">
+          <thead><tr><th>Елемент</th><th>Для чого</th><th>Правильне використання</th></tr></thead>
+          <tbody>
+            <tr><td>Password</td><td>Поле пароля доступу до розширених параметрів.</td><td>Вводьте пароль відповідального за навчання; він не показується на екрані.</td></tr>
+            <tr><td>Unlock</td><td>Розблоковує Training settings.</td><td>Натискайте тільки коли потрібно змінити архітектуру, split, BatchSize тощо.</td></tr>
+            <tr><td>Lock</td><td>Знову блокує розширені параметри.</td><td>Натисніть після перевірки configuration, щоб випадково не змінити її.</td></tr>
+            <tr><td>Change Password</td><td>Встановлює власний пароль після Unlock.</td><td>Введіть новий пароль двічі. Якщо поля не збігаються, збереження не відбудеться.</td></tr>
+            <tr><td>Release Model</td><td>Вивільняє TensorFlow model/resources.</td><td>Корисно після важкого training або при Out of Memory перед новим запуском.</td></tr>
+            <tr><td>Export Selected to ONNX</td><td>Експортує вже збережену Keras-модель у стабільний runtime <code>model.onnx</code>.</td><td>Не запускає навчання. Спочатку натисніть Save і переконайтеся, що вибрана потрібна архітектура.</td></tr>
+          </tbody>
+        </table>
+        <h3>Групи параметрів</h3>
+        <table class="button-table">
+          <thead><tr><th>Поле</th><th>Для чого</th><th>Рекомендований старт</th><th>Коли змінювати</th></tr></thead>
+          <tbody>
+            <tr><td>Training Mode</td><td>Готовий автоматичний профіль швидкості/регуляризації.</td><td><b>normal</b></td><td>quick для діагностики, accurate для стабільного фінального run.</td></tr>
+            <tr><td>New Model Initialization</td><td>Початкові ваги, тільки коли сумісної моделі цієї архітектури ще немає.</td><td><b>From Scratch</b></td><td>Pretrained + Fine-tuning тільки для EfficientNet-B0.</td></tr>
+            <tr><td>Epochs</td><td>Максимальна кількість повних проходів по train.</td><td><b>20</b> для першого run</td><td>Додавайте кроками 10; більше Epochs не виправляє неправильні labels.</td></tr>
+            <tr><td>BatchSize</td><td>Кількість зображень за крок optimizer.</td><td><b>250</b></td><td>Вибір зі списку 250, 500, 750, …, 4000 з кроком 250. При GPU memory error зменшуйте на один крок.</td></tr>
+            <tr><td>ImgDim</td><td>Квадратний розмір входу моделі.</td><td><b>100</b></td><td>Піднімайте до 160/200/256, якщо важливий дрібний дефект; це збільшує memory і час.</td></tr>
+            <tr><td>Colour</td><td>Канали входу.</td><td><b>RGB</b></td><td>GRAY, якщо колір не несе корисної ознаки, а важливі форма/текстура.</td></tr>
+            <tr><td>ChooseModeMl</td><td>Вибір architecture/model family.</td><td><b>BalancedCNN</b></td><td>Порівнюйте одну архітектуру за раз при однаковому dataset/split/seed.</td></tr>
+            <tr><td>ModelBEANS weights file</td><td>Одноразове джерело старих ваг.</td><td>Порожнє для нового run</td><td>Browse H5 тільки для імпорту сумісного legacy файлу ModelBEANS.</td></tr>
+            <tr><td>Split Mode</td><td>Вибирає стандартний поділ основного SAMPLES або зовнішні validation/test шляхи.</td><td><b>stratified_random</b></td><td>external_paths використовуйте для окремо зібраних контрольних даних.</td></tr>
+            <tr><td>Validation/Test split</td><td>Однакова частка внутрішніх validation і test.</td><td><b>0.1</b></td><td>TestSplit автоматично повторює це значення; максимум менше 0.5.</td></tr>
+            <tr><td>External validation/test</td><td>Кожен шлях використовується лише з активним чекбоксом.</td><td>Вимкнено</td><td>Класи мають точно збігатися з основним SAMPLES.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="methods">
+        <h2>11. Закладені методи: для чого і коли їх використовувати</h2>
+        <h3>11.1. Training Mode</h3>
+        <table>
+          <thead><tr><th>Режим</th><th>Автоматичні особливості</th><th>Коли використовувати</th></tr></thead>
+          <tbody>
+            <tr><td>quick</td><td>Вищий стартовий learning rate, менша patience, легша регуляризація.</td><td>Швидко перевірити, чи читається датасет, labels і чи задача взагалі навчається.</td></tr>
+            <tr><td>normal</td><td>Збалансовані learning rate, dropout, L2 та Reduce LR.</td><td>Основний режим для більшості задач; починайте з нього.</td></tr>
+            <tr><td>accurate</td><td>Обережніший learning rate і довша patience; ефективний batch обмежений нижче.</td><td>Фінальне порівняння на чистому датасеті після перевірки Normal.</td></tr>
+          </tbody>
+        </table>
+        <p>Усі профілі моніторять <code>val_loss</code>, зменшують learning rate при
+          plateau, зберігають найкращий checkpoint і не зупиняють Epochs автоматично.
+          Stop Training завершує поточну епоху безпечним способом.</p>
+
+        <h3>11.2. Initialization</h3>
+        <table>
+          <thead><tr><th>Метод</th><th>Пояснення</th><th>Обмеження</th></tr></thead>
+          <tbody>
+            <tr><td>From Scratch</td><td>Модель створюється з початкових ваг або продовжує вже наявну сумісну модель.</td><td>Потрібно достатньо даних для навчання ознак.</td></tr>
+            <tr><td>Pretrained + Fine-tuning</td><td>Спочатку навчається classifier head на pretrained ImageNet backbone, потім backbone розморожується з меншим learning rate.</td><td>У поточній програмі доступно тільки для EfficientNet-B0.</td></tr>
+          </tbody>
+        </table>
+        <div class="note"><b>Важливо:</b> Initialization не перемикає вже сумісну збережену
+          модель на інші ваги. Існуюча модель цієї архітектури продовжує навчання зі
+          своїх ваг незалежно від вибраного поля.</div>
+
+        <h3>11.3. Архітектури</h3>
+        <table class="small-table">
+          <thead><tr><th>Архітектура</th><th>Основне призначення</th><th>Перевага</th><th>Ризик/компроміс</th></tr></thead>
+          <tbody>
+            <tr><td>FastCNN</td><td>Перший діагностичний run.</td><td>Швидкість і простота.</td><td>Мала місткість, може не розділити складні класи.</td></tr>
+            <tr><td>BalancedCNN</td><td>Звичайний baseline.</td><td>Збалансована якість/швидкість.</td><td>Не завжди достатня для дуже тонких відмінностей.</td></tr>
+            <tr><td>ComplexCNN</td><td>Великий чистий dataset зі складними межами.</td><td>Більша місткість.</td><td>Перенавчання на малому або одноманітному dataset.</td></tr>
+            <tr><td>MobileNetV4</td><td>CPU, mobile, embedded, невеликий runtime.</td><td>Компактність і швидкість.</td><td>Найменша місткість серед standard моделей.</td></tr>
+            <tr><td>ConvNeXt-Atto</td><td>Компактна сучасна CNN для texture/shape.</td><td>Сильний компактний feature extractor.</td><td>Може потребувати більшої різноманітності даних.</td></tr>
+            <tr><td>EfficientNet-B0</td><td>Сильний стандартний baseline.</td><td>Добрий потенціал якості.</td><td>Важчий за MobileNet, pretrained доступний тільки тут.</td></tr>
+            <tr><td>ResNet18</td><td>Класичний стабільний контрольний baseline.</td><td>Зрозумілий residual design, швидкий на desktop GPU.</td><td>Більше параметрів і memory traffic.</td></tr>
+            <tr><td>ModelBEANS</td><td>Сумісність зі старими вагами/моделями.</td><td>Можна використати legacy H5 через Browse H5.</td><td>Це спеціальний legacy режим; не змішуйте його з новими standard artifacts без перевірки.</td></tr>
+          </tbody>
+        </table>
+        <p>Для чесного порівняння міняйте тільки архітектуру, а dataset, split manifest,
+          seed, ImgDim, Colour і Training Mode тримайте однаковими.</p>
+
+        <h3>11.4. Train / Validation / Test</h3>
+        <div class="formula">Train оновлює ваги · Validation вибирає найкращу епоху · Test дає незалежний фінальний іспит</div>
+        <table>
+          <thead><tr><th>Частина</th><th>Роль</th><th>Чого не можна робити</th></tr></thead>
+          <tbody>
+            <tr><td>Train</td><td>Оновлює параметри model.</td><td>Не робити висновок про production quality лише за train accuracy.</td></tr>
+            <tr><td>Validation</td><td>Контролює val_loss, learning rate і best checkpoint.</td><td>Не змішувати пов’язані кадри з train.</td></tr>
+            <tr><td>Test</td><td>Незалежна оцінка після завершення навчання.</td><td>Не підбирати під нього налаштування багато разів.</td></tr>
+          </tbody>
+        </table>
+        <p>При Validation/Test split 0.1 орієнтовно 80% зразків іде в train,
+          10% у validation і 10% у test. Реальні кількості залежать від округлення
+          та кількості зразків кожного класу.</p>
+
+        <h3>11.5. Split Mode</h3>
+        <table>
+          <thead><tr><th>Метод</th><th>Як ділить</th><th>Правильне застосування</th></tr></thead>
+          <tbody>
+            <tr><td>stratified_random</td><td>Випадково ділить основний SAMPLES на train/validation/test зі збереженням класів.</td><td>Стандартний режим без зовнішніх каталогів.</td></tr>
+            <tr><td>external_paths</td><td>Активує чекбокси та шляхи зовнішніх validation/test наборів.</td><td>Незалежні контрольні дані, яких немає в основному SAMPLES.</td></tr>
+          </tbody>
+        </table>
+        <p>У <code>external_paths</code> кожен шлях працює лише з активним чекбоксом.
+          Якщо активні обидва різні шляхи, всі зразки основного SAMPLES ідуть у train.
+          Якщо шлях один для validation і test або обидва шляхи однакові, зовнішні
+          дані випадково діляться навпіл 50/50.</p>
+        <div class="warning">Не вибирайте основний SAMPLES як зовнішній validation/test:
+          програма блокує це, бо однакові картинки у train і перевірці створюють leakage.</div>
+
+        <h3>11.6. Class weights, callbacks та regularization</h3>
+        <table class="small-table">
+          <thead><tr><th>Метод</th><th>Для чого</th><th>Правильна інтерпретація</th></tr></thead>
+          <tbody>
+            <tr><td>Class weights auto</td><td>Збільшує вплив рідкісних класів у train.</td><td>Допомагає дисбалансу, але не створює нової різноманітності.</td></tr>
+            <tr><td>Reduce LR on plateau</td><td>Ділить learning rate на 2 після 3/5/7 епох без кращого val_loss залежно від profile.</td><td>Потрібен для спокійнішого донавчання; не означає ранню зупинку.</td></tr>
+            <tr><td>Dropout</td><td>Випадково вимикає частину activation тільки під час train.</td><td>Зменшує memorization; надто великий dropout дає underfitting.</td></tr>
+            <tr><td>L2 / weight decay</td><td>Регуляризують ваги різними способами.</td><td>Зменшують перенавчання, але не виправляють погані labels.</td></tr>
+            <tr><td>Best checkpoint</td><td>Зберігає найкращу за val_loss епоху.</td><td>Пізніша гірша епоха не повинна замінити найкращу.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="workflow">
+        <h2>12. Рекомендований правильний робочий процес</h2>
+        <div class="columns">
+          <div class="card"><h4>Сценарій A — новий dataset</h4><ol><li>Створіть класи і розкладіть зображення.</li><li>Перевірте випадкові samples у Analysis.</li><li>Залиште stratified_random або підключіть окремі external validation/test.</li><li>Normal + BalancedCNN + 20 Epochs.</li><li>Перевірте reports і додайте дані для слабких класів.</li></ol></div>
+          <div class="card"><h4>Сценарій B — виправлення labels</h4><ol><li>Load from Folders.</li><li>Перегляньте мозаїку.</li><li>Виберіть лише підтверджені помилки.</li><li>Move to Class.</li><li>Refresh і повторіть аудит.</li></ol></div>
+          <div class="card"><h4>Сценарій C — перевірка моделі</h4><ol><li>Run Model Analysis для однієї папки.</li><li>Перегляньте low-confidence.</li><li>Зіставте prediction з реальним label.</li><li>Порівняйте з Analysis Reports.</li><li>Не називайте test результатом prediction однієї папки.</li></ol></div>
+          <div class="card"><h4>Сценарій D — виробниче сортування</h4><ol><li>Source = нові картинки.</li><li>Output = окрема папка.</li><li>Sort.</li><li>Refresh.</li><li>Open Output Folder і зробіть ручну вибірку контролю.</li></ol></div>
+        </div>
+        <div class="good"><b>Критерій готовності:</b> незалежний test має прийнятну
+          balanced accuracy, кожен критичний клас має достатній recall, confusion matrix
+          не містить небезпечної систематичної плутанини, а production-приклади схожі
+          на реальні test-зразки.</div>
+      </section>
+
+      <section id="errors">
+        <h2>13. Діагностика типових проблем</h2>
+        <table class="small-table">
+          <thead><tr><th>Симптом</th><th>Ймовірна причина</th><th>Дії</th></tr></thead>
+          <tbody>
+            <tr><td>Training не запускається</td><td>Немає model folder, SAMPLES, Labels.txt або двох непорожніх класів.</td><td>Перевірити шлях, структуру, Console і кількість класів.</td></tr>
+            <tr><td>Validation/Test split error</td><td>Однакові validation і test частки разом мають бути менше 1.</td><td>Почати з 0.1; TestSplit зміниться автоматично.</td></tr>
+            <tr><td>External path error</td><td>Шлях порожній, збігається з train або має інші класи.</td><td>Вибрати окремий каталог із точно такими самими назвами класів.</td></tr>
+            <tr><td>GPU memory error</td><td>Великий BatchSize або ImgDim.</td><td>Зменшити BatchSize на один крок, мінімум до 250; зменшити ImgDim; натиснути Release Model.</td></tr>
+            <tr><td>Train росте, val_loss росте</td><td>Перенавчання, дублікати або leakage.</td><td>Перевірити labels, зовнішні набори й різноманітність; не просто збільшувати Epochs.</td></tr>
+            <tr><td>Validation висока, test слабкий</td><td>Test має інший distribution або validation стала ціллю підбору.</td><td>Зібрати новий незалежний test і перевірити походження кадрів.</td></tr>
+            <tr><td>Analysis: model not found</td><td>У вибраній model folder немає сумісного Keras artifact.</td><td>Навчити потрібну архітектуру або вибрати правильний model folder.</td></tr>
+            <tr><td>Analysis: Labels.txt not found</td><td>Модель не має списку назв класів.</td><td>Перевірити, що Labels.txt лежить у корені model folder.</td></tr>
+            <tr><td>Мозаїка порожня</td><td>Вибрана папка не містить підтримуваних зображень або потрібен Refresh.</td><td>Натиснути Refresh, вибрати інший вузол, перевірити png/jpg/jpeg/bmp/gif/webp.</td></tr>
+            <tr><td>Sort reports Source folder not found</td><td>Шлях неправильний або папку перемістили.</td><td>Вибрати Source заново; Output має бути іншою папкою.</td></tr>
+            <tr><td>Reports not found</td><td>Training ще не створив PNG reports у classification_report/feature_analysis.</td><td>Дочекатися завершення training і натиснути Refresh Reports.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="files">
+        <h2>14. Де зберігаються результати</h2>
+        <pre><code>ModelFolder/
+  SAMPLES/                 # класові папки з картинками
+  Labels.txt               # назви класів у порядку моделі
+  keras_models/            # іменовані Keras artifacts для архітектур
+  model.onnx               # стабільний runtime artifact для застосунку
+  classification_report/   # confusion matrix, metrics, counts, confidence
+  feature_analysis/        # embedding, similarity, distance reports
+  training_runs/           # history, split_manifest, environment, checkpoints</code></pre>
+        <table>
+          <thead><tr><th>Файл/папка</th><th>Чому важливо зберегти</th></tr></thead>
+          <tbody>
+            <tr><td><code>split_manifest.json</code></td><td>Показує source, файл і призначений train/validation/test, включно із зовнішніми шляхами.</td></tr>
+            <tr><td><code>classification_report.json</code></td><td>Містить незалежні test accuracy/balanced accuracy та інші підсумки.</td></tr>
+            <tr><td><code>feature_analysis/embedding_metrics.json</code></td><td>Підтримує оцінку separation та Model Quality.</td></tr>
+            <tr><td><code>model.onnx</code></td><td>Єдиний стабільний runtime artifact; Export Selected to ONNX його замінює.</td></tr>
+            <tr><td><code>settings.json</code></td><td>Налаштування поточного застосунку; пароль зберігається як hash, не у відкритому вигляді.</td></tr>
+          </tbody>
+        </table>
+        <div class="note">Знімки в цій інструкції — ілюстрації поточного інтерфейсу.
+          Підписи, назви кнопок і логіка відповідають програмі, але шляхи, класи,
+          кількість файлів і значення metrics змінюються залежно від вашої моделі.</div>
+      </section>
+    </main>
+  </div>
+  <footer>ML MicrOptik · Microptik BV · повна інструкція оператора</footer>
+</body>
+</html>

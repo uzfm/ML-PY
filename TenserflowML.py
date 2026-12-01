@@ -34,10 +34,14 @@ else:
 
 import os
 import gc
+import copy
 import contextlib
 import io
+import json
+import re
 import shutil
 from datetime import datetime
+from pathlib import Path
 from PIL import Image
 import numpy as np
 from sklearn.model_selection import train_test_split
@@ -46,16 +50,7 @@ from keras.applications import ResNet50
 from keras import layers, models, mixed_precision
 import keras
 import sys
-import konvertToOnix
-
-try:
-    import metric_learning
-    from metric_learning import MetricLearningConfig, MetricLearningModel, MetricLearningEvaluator
-except Exception:
-    metric_learning = None
-    MetricLearningConfig = None
-    MetricLearningModel = None
-    MetricLearningEvaluator = None
+import professional_training
 
 try:
     from efficient_data_loader import create_efficient_datasets, EfficientDataGenerator
@@ -90,50 +85,246 @@ def release_tensorflow_resources(*objects):
 class Config:
     def __init__(self, dictionary):
         # Оголошуємо параметри конфігурації з безпечним парсингом
-        self.Device = str(dictionary.get('Device', 'C2S10'))
-        self.Epoh = self._safe_int(dictionary.get('Epochs', '5'))
+        self.Device = str(dictionary.get('Device', 'B1S2'))
+        self.Epoh = self._safe_int(dictionary.get('Epochs', '20'))
         self.BatchSize = self._safe_int(dictionary.get('BatchSize', '32'))
         self.Colour = str(dictionary.get('Colour', 'RGB'))
         self.ImgDim = self._safe_int(dictionary.get('ImgDim', '100'))
         self.ValidSplit = self._safe_float(dictionary.get('ValidSplit', '0.1'))
-        self.ChooseModeMl = str(dictionary.get('ChooseModeMl', 'FastCNN'))
-        
-        # Додаємо параметри для Metric Learning з безпечним парсингом
-        self.UseMetricLearning = self._safe_bool(dictionary.get('UseMetricLearning', 'False'))
-        self.MetricLearningType = str(dictionary.get('MetricLearningType', 'triplet'))  # triplet, center_loss
-        self.EmbeddingDim = self._safe_int(dictionary.get('EmbeddingDim', '128'))
-        self.TripletMargin = self._safe_float(dictionary.get('TripletMargin', '0.5'))
-        self.CenterLossAlpha = self._safe_float(dictionary.get('CenterLossAlpha', '0.5'))
-        self.CenterLossFactor = self._safe_float(dictionary.get('CenterLossFactor', '0.003'))
-        
-        # Нові параметри для контролю регуляризації та навчання
-        self.DropoutRate1 = self._safe_float(dictionary.get('DropoutRate1', '0.4'))      # Dropout для conv шарів
-        self.DropoutRate2 = self._safe_float(dictionary.get('DropoutRate2', '0.6'))      # Dropout для dense шарів
-        self.DropoutRate3 = self._safe_float(dictionary.get('DropoutRate3', '0.7'))      # Dropout для фінального шару
-        self.L2Regularization = self._safe_float(dictionary.get('L2Regularization', '0.01'))  # L2 регуляризація
-        self.LearningRate = self._safe_float(dictionary.get('LearningRate', '0.0005'))   # Learning rate
-        self.WeightDecay = self._safe_float(dictionary.get('WeightDecay', '0.01'))       # Weight decay
-        
-        # Параметри для EarlyStopping та моніторингу
-        self.EarlyStoppingPatience = self._safe_int(dictionary.get('EarlyStoppingPatience', '10'))
-        self.ReduceLRPatience = self._safe_int(dictionary.get('ReduceLRPatience', '5'))
-        self.ReduceLRFactor = self._safe_float(dictionary.get('ReduceLRFactor', '0.5'))
-        self.MonitorMetric = str(dictionary.get('MonitorMetric', 'val_loss'))           # val_loss, val_accuracy
-        
-        # Додаткові параметри навчання
-        self.MaxEpochs = self._safe_int(dictionary.get('MaxEpochs', '100'))              # Максимальна кількість епох
-        self.SaveBestOnly = self._safe_bool(dictionary.get('SaveBestOnly', 'True'))     # Зберігати тільки найкращу модель
-        self.RestoreBestWeights = self._safe_bool(dictionary.get('RestoreBestWeights', 'True'))  # Відновлювати найкращі ваги
-        
-        # Параметри для великих датасетів
-        self.UseEfficientLoader = self._safe_bool(dictionary.get('UseEfficientLoader', 'True'))  # Ефективне завантаження для великих датасетів
-        self.MaxBatchSize = self._safe_int(dictionary.get('MaxBatchSize', '64'))         # Максимальний batch size для великих датасетів
-        self.MaxImagesPerClass = self._safe_int(dictionary.get('MaxImagesPerClass', '0'))  # Обмеження зображень на клас (0 = без обмежень)
-        
-        # Пороги спрацьювання ефективного завантаження (налаштовується під комп'ютер)
-        self.EfficientLoaderMinTotal = self._safe_int(dictionary.get('EfficientLoaderMinTotal', '10000'))     # Мінімальна кількість загальних зображень
-        self.EfficientLoaderMinClass = self._safe_int(dictionary.get('EfficientLoaderMinClass', '1000'))      # Мінімальна кількість зображень на клас
-        self.AutoBatchSizeThreshold = self._safe_int(dictionary.get('AutoBatchSizeThreshold', '15000'))       # Поріг автозбільшення batch size
+        # Validation and test use the same percentage by design. Keep accepting
+        # the legacy TestSplit key, but never allow it to drift from ValidSplit.
+        self.TestSplit = self.ValidSplit
+        self.SplitMode = str(
+            dictionary.get('SplitMode', 'stratified_random')
+        ).strip().lower()
+        self.UseValidationPath = self._safe_bool(
+            dictionary.get('UseValidationPath', False)
+        )
+        self.ValidationPath = str(dictionary.get('ValidationPath', '')).strip()
+        self.UseTestPath = self._safe_bool(
+            dictionary.get('UseTestPath', False)
+        )
+        self.TestPath = str(dictionary.get('TestPath', '')).strip()
+        self.UseSharedValidationTestPath = self._safe_bool(
+            dictionary.get('UseSharedValidationTestPath', False)
+        )
+        if self.UseSharedValidationTestPath:
+            self.UseValidationPath = True
+            self.UseTestPath = True
+            shared_path = self.ValidationPath or self.TestPath
+            self.ValidationPath = shared_path
+            self.TestPath = shared_path
+        self.GroupSource = str(dictionary.get('GroupSource', 'parent_folder')).strip().lower()
+        self.GroupRegex = str(
+            dictionary.get(
+                'GroupRegex',
+                r'^(?P<group>.+?)(?:[_-](?:frame|image|img)\d+)$'
+            )
+        )
+        self.RandomSeed = self._safe_int(dictionary.get('RandomSeed', '42'))
+        self.ClassWeightMode = str(
+            dictionary.get('ClassWeightMode', 'auto')
+        ).strip().lower()
+        self.TrainingMode = str(
+            dictionary.get('TrainingMode', 'normal')
+        ).strip().lower()
+        self.ChooseModeMl = str(dictionary.get('ChooseModeMl', 'BalancedCNN'))
+        self.WeightSource = str(dictionary.get('WeightSource', '')).strip()
+        initialization = str(
+            dictionary.get("Initialization", "From Scratch")
+        ).strip().lower().replace("-", "_").replace(" ", "_")
+        self.Initialization = {
+            "from_scratch": "from_scratch",
+            "pretrained_+_fine_tuning": "pretrained_finetune",
+            "pretrained_fine_tuning": "pretrained_finetune",
+            "pretrained_finetune": "pretrained_finetune",
+        }.get(initialization, initialization)
+
+        automatic_profiles = {
+            "quick": {
+                "LearningRate": 0.001,
+                "WeightDecay": 0.00001,
+                "DropoutRate1": 0.05,
+                "DropoutRate2": 0.10,
+                "DropoutRate3": 0.20,
+                "L2Regularization": 0.00001,
+                "ReduceLRPatience": 3,
+                "ReduceLRFactor": 0.5,
+            },
+            "normal": {
+                "LearningRate": 0.0005,
+                "WeightDecay": 0.0001,
+                "DropoutRate1": 0.10,
+                "DropoutRate2": 0.20,
+                "DropoutRate3": 0.30,
+                "L2Regularization": 0.0001,
+                "ReduceLRPatience": 5,
+                "ReduceLRFactor": 0.5,
+            },
+            "accurate": {
+                "LearningRate": 0.0003,
+                "WeightDecay": 0.0001,
+                "DropoutRate1": 0.10,
+                "DropoutRate2": 0.15,
+                "DropoutRate3": 0.25,
+                "L2Regularization": 0.0001,
+                "ReduceLRPatience": 7,
+                "ReduceLRFactor": 0.5,
+            },
+        }
+        profile = automatic_profiles.get(
+            self.TrainingMode, automatic_profiles["normal"]
+        )
+        self.DropoutRate1 = self._safe_float(
+            dictionary.get("DropoutRate1", profile["DropoutRate1"])
+        )
+        self.DropoutRate2 = self._safe_float(
+            dictionary.get("DropoutRate2", profile["DropoutRate2"])
+        )
+        self.DropoutRate3 = self._safe_float(
+            dictionary.get("DropoutRate3", profile["DropoutRate3"])
+        )
+        self.L2Regularization = self._safe_float(
+            dictionary.get("L2Regularization", profile["L2Regularization"])
+        )
+        self.LearningRate = self._safe_float(
+            dictionary.get("LearningRate", profile["LearningRate"])
+        )
+        self.WeightDecay = self._safe_float(
+            dictionary.get("WeightDecay", profile["WeightDecay"])
+        )
+        self.ReduceLRPatience = self._safe_int(
+            dictionary.get("ReduceLRPatience", profile["ReduceLRPatience"])
+        )
+        self.ReduceLRFactor = self._safe_float(
+            dictionary.get("ReduceLRFactor", profile["ReduceLRFactor"])
+        )
+        self.MonitorMetric = "val_loss"
+        self.SaveBestOnly = True
+        self.RestoreBestWeights = True
+        self.Colour = self.Colour.strip().upper()
+        self.ChooseModeMl = self.ChooseModeMl.strip()
+        self.validate()
+
+    def validate(self):
+        errors = []
+        if self.Epoh <= 0:
+            errors.append("Epochs must be greater than 0.")
+        if self.BatchSize <= 0:
+            errors.append("BatchSize must be greater than 0.")
+        if self.ImgDim < 16:
+            errors.append("ImgDim must be at least 16.")
+        if self.Colour not in {"RGB", "GRAY"}:
+            errors.append("Colour must be RGB or GRAY.")
+        if not 0 < self.ValidSplit < 1:
+            errors.append("ValidSplit must be between 0 and 1.")
+        if not 0 < self.TestSplit < 1:
+            errors.append("TestSplit must be between 0 and 1.")
+        if self.ValidSplit + self.TestSplit >= 1:
+            errors.append("ValidSplit + TestSplit must be less than 1.")
+        if self.SplitMode not in {"group", "stratified_random", "external_paths"}:
+            errors.append(
+                "SplitMode must be stratified_random or external_paths."
+            )
+        if self.SplitMode == "external_paths":
+            if self.UseValidationPath and not self.ValidationPath:
+                errors.append(
+                    "ValidationPath is required when UseValidationPath is enabled."
+                )
+            if self.UseTestPath and not self.TestPath:
+                errors.append(
+                    "TestPath is required when UseTestPath is enabled."
+                )
+        if self.GroupSource not in {"parent_folder", "filename_regex"}:
+            errors.append("GroupSource must be parent_folder or filename_regex.")
+        if self.SplitMode == "group" and self.GroupSource == "filename_regex":
+            try:
+                pattern = re.compile(self.GroupRegex)
+                if "group" not in pattern.groupindex and pattern.groups < 1:
+                    errors.append(
+                        "GroupRegex must contain (?P<group>...) or a capture group."
+                    )
+            except re.error as exc:
+                errors.append(f"GroupRegex is invalid: {exc}")
+        if self.RandomSeed < 0:
+            errors.append("RandomSeed must be 0 or greater.")
+        if self.ClassWeightMode not in {"auto", "none"}:
+            errors.append("ClassWeightMode must be auto or none.")
+        if self.TrainingMode not in {"quick", "normal", "accurate", "user"}:
+            errors.append(
+                "TrainingMode must be quick, normal, accurate, or user."
+            )
+        supported_modes = {
+            "fastcnn", "modelinst1", "fast", "швидка",
+            "balancedcnn", "modelinst", "balanced", "normal", "збалансована",
+            "complexcnn", "resnet50", "complex", "складна",
+            "mobilenetv4", "mobilenetv4-conv-small",
+            "mobilenetv4_conv_small", "mobilenet-v4",
+            "convnext-atto", "convnext_atto", "convnextatto",
+            "efficientnetb0", "efficientnet-b0", "efficientnet_b0",
+            "efficientnet", "factory",
+            "resnet18", "resnet-18", "resnet_18",
+            "modelbeans", "resfast64",
+        }
+        if self.ChooseModeMl.lower() not in supported_modes:
+            errors.append(
+                "ChooseModeMl must select FastCNN, BalancedCNN, ComplexCNN, "
+                "MobileNetV4, ConvNeXt-Atto, EfficientNet-B0, ResNet18, or ModelBEANS."
+            )
+        if self.Initialization not in {"from_scratch", "pretrained_finetune"}:
+            errors.append(
+                "Initialization must be From Scratch or Pretrained + Fine-tuning."
+            )
+        pretrained_supported = {
+            "efficientnetb0", "efficientnet-b0", "efficientnet_b0",
+            "efficientnet", "factory",
+        }
+        if (
+            self.Initialization == "pretrained_finetune"
+            and self.ChooseModeMl.lower() not in pretrained_supported
+        ):
+            errors.append(
+                "Pretrained + Fine-tuning is available only for EfficientNet-B0. "
+                "The other listed architectures use custom definitions without "
+                "compatible official pretrained weights."
+            )
+        standard_models = {
+            "mobilenetv4", "mobilenetv4-conv-small",
+            "mobilenetv4_conv_small", "mobilenet-v4",
+            "convnext-atto", "convnext_atto", "convnextatto",
+            "efficientnetb0", "efficientnet-b0", "efficientnet_b0",
+            "efficientnet", "factory",
+            "resnet18", "resnet-18", "resnet_18",
+        }
+        if (
+            self.ChooseModeMl.lower()
+            in standard_models
+            and self.ImgDim < 32
+        ):
+            errors.append(
+                f"{self.ChooseModeMl} requires ImgDim of at least 32."
+            )
+        if not self.Device.strip():
+            errors.append("Device cannot be empty.")
+        if self.LearningRate <= 0:
+            errors.append("LearningRate must be greater than 0.")
+        if self.WeightDecay < 0:
+            errors.append("WeightDecay cannot be negative.")
+        if self.L2Regularization < 0:
+            errors.append("L2Regularization cannot be negative.")
+        for name in ("DropoutRate1", "DropoutRate2", "DropoutRate3"):
+            value = getattr(self, name)
+            if not 0 <= value < 1:
+                errors.append(f"{name} must be in the range 0 <= value < 1.")
+        if self.MonitorMetric not in {"val_loss", "val_accuracy"}:
+            errors.append("MonitorMetric must be val_loss or val_accuracy.")
+        if self.ReduceLRPatience <= 0:
+            errors.append("ReduceLRPatience must be greater than 0.")
+        if not 0 < self.ReduceLRFactor < 1:
+            errors.append("ReduceLRFactor must be between 0 and 1.")
+        if errors:
+            raise ValueError("Invalid training settings:\n- " + "\n- ".join(errors))
+        return True
 
     def _safe_int(self, value, default=0):
         """Безпечне перетворення в int"""
@@ -257,18 +448,12 @@ def create_datasets_smart(root_directory, config):
     print(f"{Fore.CYAN}🔧 Efficient loader thresholds:{Style.RESET_ALL}")
     print(f"   📊 Total images: >{config.EfficientLoaderMinTotal}")
     print(f"   📋 Images per class: >{config.EfficientLoaderMinClass}")
-    print(f"   📦 Auto batch increase threshold: >{config.AutoBatchSizeThreshold}")
     
     if use_efficient:
         if create_efficient_datasets is None:
             print(f"{Fore.YELLOW}⚠️  Efficient loader module not available, falling back to standard loading{Style.RESET_ALL}")
             return create_datasets_legacy(root_directory, config)
         print(f"{Fore.GREEN}🚀 Using EFFICIENT loading (large dataset){Style.RESET_ALL}")
-        
-        # Automatically increase BatchSize for large datasets (configurable threshold)
-        if total_images > config.AutoBatchSizeThreshold:
-            config.BatchSize = min(config.MaxBatchSize, max(config.BatchSize, 64))
-            print(f"{Fore.YELLOW}⚡ Increased BatchSize to {config.BatchSize} to speed up{Style.RESET_ALL}")
         
         return create_efficient_datasets(root_directory, config)
     else:
@@ -460,53 +645,83 @@ def print_dataset_info(result, config):
     
     print(f"{Fore.CYAN}{'='*50}")  
 
-def ModelInst1(num_classes, config):
-    model = models.Sequential()
+def _make_optimizer(config, learning_rate=None):
+    learning_rate = (
+        config.LearningRate if learning_rate is None else learning_rate
+    )
+    if config.WeightDecay > 0:
+        experimental = getattr(keras.optimizers, "experimental", None)
+        adamw = getattr(experimental, "AdamW", None) if experimental else None
+        if adamw is not None:
+            return adamw(
+                learning_rate=learning_rate,
+                weight_decay=config.WeightDecay,
+            )
+    return keras.optimizers.Adam(learning_rate=learning_rate)
 
-    # Шар 1
-    if config.Colour == 'RGB':
-        model.add(layers.Conv2D(16, (3, 3), activation='relu', input_shape=(config.ImgDim, config.ImgDim, 3), strides=2, padding='same'))
-    else:
-        model.add(layers.Conv2D(16, (3, 3), activation='relu', input_shape=(config.ImgDim, config.ImgDim, 1), strides=2, padding='same'))
-    
 
-    model.add(layers.BatchNormalization())
-
-    # Шар 2
-    model.add(layers.Conv2D(32, (3, 3), activation='relu', strides=2, padding='same'))
-    model.add(layers.BatchNormalization())
-
-    # Шар 3
-    model.add(layers.Conv2D(64, (3, 3), activation='relu', strides=2, padding='same'))
-    model.add(layers.BatchNormalization())
-
-    # Шар 4 (новий, покращення точності)
-    model.add(layers.Conv2D(128, (3, 3), activation='relu', strides=2, padding='same'))
-    model.add(layers.BatchNormalization())
-
-    # Глобальне усереднення (замість Flatten)
-    model.add(layers.GlobalAveragePooling2D())
-
-    # Повнозв'язні шари з сильною регуляризацією
-    model.add(layers.Dense(128, activation='relu', kernel_regularizer=tf.keras.regularizers.l2(0.01)))
-    model.add(layers.Dropout(0.7))  # Сильний dropout
-    
-    model.add(layers.Dense(64, activation='relu', kernel_regularizer=tf.keras.regularizers.l2(0.01)))
-    model.add(layers.Dropout(0.5))
-
-    # Вихідний шар
-    model.add(layers.Dense(num_classes, activation='softmax'))
-
-    # Для цієї моделі краще стабільний float learning rate,
-    # інакше ReduceLROnPlateau конфліктує з scheduler-ом.
-    optimizer = tf.keras.optimizers.Adam(learning_rate=config.LearningRate)
-    
-    # Компіляція
-    model.compile(optimizer=optimizer,
-                  loss='sparse_categorical_crossentropy',
-                  metrics=['accuracy'])
-
+def _compile_classifier(model, config, learning_rate=None):
+    model.compile(
+        optimizer=_make_optimizer(config, learning_rate),
+        loss=keras.losses.CategoricalCrossentropy(from_logits=False),
+        metrics=["accuracy"],
+    )
     return model
+
+
+def _regularizer(config):
+    if config.L2Regularization <= 0:
+        return None
+    return keras.regularizers.l2(config.L2Regularization)
+
+
+def ModelInst1(num_classes, config):
+    """FastCNN v2: compact classifier for low-latency experiments."""
+    channels = 3 if config.Colour == "RGB" else 1
+    regularizer = _regularizer(config)
+    inputs = keras.Input(
+        shape=(config.ImgDim, config.ImgDim, channels),
+        name="image",
+    )
+    x = inputs
+    for index, filters in enumerate((16, 32, 64), start=1):
+        x = layers.Conv2D(
+            filters,
+            3,
+            strides=2,
+            padding="same",
+            use_bias=False,
+            kernel_regularizer=regularizer,
+            name=f"fast_conv_{index}",
+        )(x)
+        x = layers.BatchNormalization(name=f"fast_bn_{index}")(x)
+        x = layers.Activation("relu", name=f"fast_relu_{index}")(x)
+        if index == 1 and config.DropoutRate1 > 0:
+            x = layers.SpatialDropout2D(
+                config.DropoutRate1, name="fast_dropout_1"
+            )(x)
+        if index == 2 and config.DropoutRate2 > 0:
+            x = layers.SpatialDropout2D(
+                config.DropoutRate2, name="fast_dropout_2"
+            )(x)
+    x = layers.GlobalAveragePooling2D(name="fast_pool")(x)
+    x = layers.Dense(
+        96,
+        activation="relu",
+        kernel_regularizer=regularizer,
+        name="fast_features",
+    )(x)
+    if config.DropoutRate3 > 0:
+        x = layers.Dropout(config.DropoutRate3, name="fast_dropout_3")(x)
+    outputs = layers.Dense(
+        num_classes,
+        activation="softmax",
+        dtype="float16",
+        name="classifier",
+    )(x)
+    return _compile_classifier(
+        keras.Model(inputs, outputs, name="fast_cnn_v2"), config
+    )
 
 
 
@@ -540,64 +755,798 @@ def print_colored_summary(model):
     print(f"{Fore.CYAN}{'='*60}")
 
 
-def create_res_block(input_tensor, filters, blocks):
-    x = input_tensor
-    for i in range(blocks):
-        y = layers.Conv2D(filters, (3, 3), padding='same', activation='relu')(x)
-        y = layers.BatchNormalization()(y)
-        
-        y = layers.Conv2D(filters, (3, 3), padding='same', activation='relu')(y)
-        y = layers.BatchNormalization()(y)
-        
-        if i == 0 and x.shape[-1] != filters:
-            x = layers.Conv2D(filters, (1, 1), padding='same', activation='relu')(x)
-        
-        x = layers.Add()([x, y])
+def _residual_block(
+    x,
+    filters,
+    stride,
+    name,
+    regularizer,
+    dropout_rate,
+):
+    shortcut = x
+    y = layers.Conv2D(
+        filters,
+        3,
+        strides=stride,
+        padding="same",
+        use_bias=False,
+        kernel_regularizer=regularizer,
+        name=f"{name}_conv_1",
+    )(x)
+    y = layers.BatchNormalization(name=f"{name}_bn_1")(y)
+    y = layers.Activation("relu", name=f"{name}_relu_1")(y)
+    y = layers.Conv2D(
+        filters,
+        3,
+        padding="same",
+        use_bias=False,
+        kernel_regularizer=regularizer,
+        name=f"{name}_conv_2",
+    )(y)
+    y = layers.BatchNormalization(name=f"{name}_bn_2")(y)
+    if stride != 1 or int(shortcut.shape[-1]) != filters:
+        shortcut = layers.Conv2D(
+            filters,
+            1,
+            strides=stride,
+            padding="same",
+            use_bias=False,
+            kernel_regularizer=regularizer,
+            name=f"{name}_projection",
+        )(shortcut)
+        shortcut = layers.BatchNormalization(name=f"{name}_projection_bn")(
+            shortcut
+        )
+    x = layers.Add(name=f"{name}_add")([shortcut, y])
+    x = layers.Activation("relu", name=f"{name}_out")(x)
+    if dropout_rate > 0:
+        x = layers.SpatialDropout2D(
+            dropout_rate, name=f"{name}_dropout"
+        )(x)
     return x
 
-def ModelInst( num_classes , config):
 
-    
-
-    # Шар 1
-    if config.Colour == 'RGB':
-        inputs = keras.Input(shape=(config.ImgDim, config.ImgDim, 3), name="img")
-    else:
-        inputs = keras.Input(shape=(config.ImgDim, config.ImgDim, 1), name="img")
-
-
-
-    x = layers.Rescaling(1.0 / 255)(inputs)
-    
-    x1 = layers.Conv2D(64, (6, 6), strides=(2, 2), padding='same', activation='relu', use_bias=True)(x)
-    x1 = layers.BatchNormalization()(x1)
-    
-    x2 = layers.Conv2D(64, (2, 2), strides=(2, 2), padding='same', activation='relu', use_bias=True)(x)
-    x2 = layers.BatchNormalization()(x2)
-    
-    concatenated = layers.Concatenate()([x1, x2])
-    x = layers.Add()([x1, x2])
-    x = layers.MaxPooling2D((3, 3), strides=(2, 2), padding='same')(x)
-    
-    strides = [64, 128, 128, 128, 256]
-    for s in strides:
-        x = create_res_block(x, s, 2)
-    
-    x = layers.GlobalAveragePooling2D()(x)
-    x = layers.Dense(128, activation='relu')(x)
-    x = layers.Dropout(0.2)(x)
-    
-    outputs = layers.Dense(num_classes, activation='softmax')(x)
-    
-    model = keras.Model(inputs, outputs, name="ResNet50")
-    print_colored_summary(model)
-    
-    model.compile(
-        optimizer=keras.optimizers.RMSprop(learning_rate=config.LearningRate),
-        loss=keras.losses.SparseCategoricalCrossentropy(from_logits=False),
-        metrics=['accuracy']
+def _residual_classifier(
+    num_classes,
+    config,
+    *,
+    model_name,
+    stem_filters,
+    stage_blocks,
+    dense_units,
+):
+    channels = 3 if config.Colour == "RGB" else 1
+    regularizer = _regularizer(config)
+    inputs = keras.Input(
+        shape=(config.ImgDim, config.ImgDim, channels),
+        name="image",
     )
-    return model
+    # Input is already normalized to 0..1 by the single shared loader.
+    x = layers.Conv2D(
+        stem_filters,
+        5,
+        strides=2,
+        padding="same",
+        use_bias=False,
+        kernel_regularizer=regularizer,
+        name="stem_conv",
+    )(inputs)
+    x = layers.BatchNormalization(name="stem_bn")(x)
+    x = layers.Activation("relu", name="stem_relu")(x)
+    if config.DropoutRate1 > 0:
+        x = layers.SpatialDropout2D(
+            config.DropoutRate1, name="stem_dropout"
+        )(x)
+
+    for stage_index, (filters, blocks) in enumerate(stage_blocks, start=1):
+        for block_index in range(1, blocks + 1):
+            x = _residual_block(
+                x,
+                filters,
+                2 if block_index == 1 and stage_index > 1 else 1,
+                f"stage_{stage_index}_block_{block_index}",
+                regularizer,
+                config.DropoutRate2 if block_index == blocks else 0.0,
+            )
+    x = layers.GlobalAveragePooling2D(name="global_pool")(x)
+    x = layers.Dense(
+        dense_units,
+        activation="relu",
+        kernel_regularizer=regularizer,
+        name="features",
+    )(x)
+    if config.DropoutRate3 > 0:
+        x = layers.Dropout(config.DropoutRate3, name="head_dropout")(x)
+    outputs = layers.Dense(
+        num_classes,
+        activation="softmax",
+        dtype="float16",
+        name="classifier",
+    )(x)
+    return _compile_classifier(
+        keras.Model(inputs, outputs, name=model_name), config
+    )
+
+
+def ModelInst(num_classes, config):
+    """BalancedCNN v2: default residual classifier."""
+    return _residual_classifier(
+        num_classes,
+        config,
+        model_name="balanced_cnn_v2",
+        stem_filters=32,
+        stage_blocks=((32, 1), (64, 1), (128, 2)),
+        dense_units=128,
+    )
+
+
+def ModelComplex(num_classes, config):
+    """ComplexCNN v2: deeper model for larger, diverse datasets."""
+    return _residual_classifier(
+        num_classes,
+        config,
+        model_name="complex_cnn_v2",
+        stem_filters=48,
+        stage_blocks=((48, 2), (96, 2), (192, 2), (256, 2)),
+        dense_units=256,
+    )
+
+
+def _conv_bn_activation(
+    x,
+    filters,
+    kernel_size,
+    stride,
+    name,
+    regularizer,
+    activation="relu",
+):
+    x = layers.Conv2D(
+        filters,
+        kernel_size,
+        strides=stride,
+        padding="same",
+        use_bias=False,
+        kernel_regularizer=regularizer,
+        name=f"{name}_conv",
+    )(x)
+    x = layers.BatchNormalization(name=f"{name}_bn")(x)
+    return layers.Activation(activation, name=f"{name}_{activation}")(x)
+
+
+def _mobilenet_v4_uib(
+    x,
+    filters,
+    stride,
+    expand_ratio,
+    start_dw_kernel,
+    middle_dw_kernel,
+    name,
+    regularizer,
+):
+    """MobileNetV4 Universal Inverted Bottleneck, channels-last."""
+    shortcut = x
+    input_filters = int(x.shape[-1])
+    if start_dw_kernel:
+        x = layers.DepthwiseConv2D(
+            start_dw_kernel,
+            strides=1,
+            padding="same",
+            use_bias=False,
+            depthwise_regularizer=regularizer,
+            name=f"{name}_start_dw",
+        )(x)
+        x = layers.BatchNormalization(name=f"{name}_start_dw_bn")(x)
+
+    expanded_filters = max(8, int(round(input_filters * expand_ratio)))
+    x = _conv_bn_activation(
+        x,
+        expanded_filters,
+        1,
+        1,
+        f"{name}_expand",
+        regularizer,
+    )
+    if middle_dw_kernel:
+        x = layers.DepthwiseConv2D(
+            middle_dw_kernel,
+            strides=stride,
+            padding="same",
+            use_bias=False,
+            depthwise_regularizer=regularizer,
+            name=f"{name}_middle_dw",
+        )(x)
+        x = layers.BatchNormalization(name=f"{name}_middle_dw_bn")(x)
+        x = layers.Activation("relu", name=f"{name}_middle_dw_relu")(x)
+    elif stride != 1:
+        x = layers.AveragePooling2D(
+            pool_size=stride,
+            strides=stride,
+            padding="same",
+            name=f"{name}_downsample",
+        )(x)
+
+    x = layers.Conv2D(
+        filters,
+        1,
+        padding="same",
+        use_bias=False,
+        kernel_regularizer=regularizer,
+        name=f"{name}_project",
+    )(x)
+    x = layers.BatchNormalization(name=f"{name}_project_bn")(x)
+    if stride == 1 and input_filters == filters:
+        x = layers.Add(name=f"{name}_add")([shortcut, x])
+    return x
+
+
+def ModelMobileNetV4(num_classes, config):
+    """Official MobileNetV4-Conv-Small block specification, from scratch."""
+    channels = 3 if config.Colour == "RGB" else 1
+    regularizer = _regularizer(config)
+    inputs = keras.Input(
+        shape=(config.ImgDim, config.ImgDim, channels),
+        name="image",
+    )
+    x = inputs
+    for index, (kernel, stride, filters) in enumerate(
+        ((3, 2, 32), (3, 2, 32), (1, 1, 32), (3, 2, 96), (1, 1, 64)),
+        start=1,
+    ):
+        x = _conv_bn_activation(
+            x,
+            filters,
+            kernel,
+            stride,
+            f"mnv4_stem_{index}",
+            regularizer,
+        )
+
+    uib_specs = (
+        (96, 2, 3.0, 5, 5),
+        (96, 1, 2.0, 0, 3),
+        (96, 1, 2.0, 0, 3),
+        (96, 1, 2.0, 0, 3),
+        (96, 1, 2.0, 0, 3),
+        (96, 1, 4.0, 3, 0),
+        (128, 2, 6.0, 3, 3),
+        (128, 1, 4.0, 5, 5),
+        (128, 1, 4.0, 0, 5),
+        (128, 1, 3.0, 0, 5),
+        (128, 1, 4.0, 0, 3),
+        (128, 1, 4.0, 0, 3),
+    )
+    for index, spec in enumerate(uib_specs, start=1):
+        x = _mobilenet_v4_uib(
+            x,
+            *spec,
+            name=f"mnv4_uib_{index}",
+            regularizer=regularizer,
+        )
+    x = _conv_bn_activation(
+        x, 960, 1, 1, "mnv4_head", regularizer
+    )
+    x = layers.GlobalAveragePooling2D(name="mnv4_global_pool")(x)
+    x = layers.Reshape((1, 1, 960), name="mnv4_head_reshape")(x)
+    x = _conv_bn_activation(
+        x, 1280, 1, 1, "mnv4_final", regularizer
+    )
+    x = layers.Flatten(name="features")(x)
+    if config.DropoutRate3 > 0:
+        x = layers.Dropout(config.DropoutRate3, name="mnv4_dropout")(x)
+    outputs = layers.Dense(
+        num_classes,
+        activation="softmax",
+        kernel_regularizer=regularizer,
+        dtype="float16",
+        name="classifier",
+    )(x)
+    return _compile_classifier(
+        keras.Model(
+            inputs,
+            outputs,
+            name="mobilenet_v4_conv_small_classifier",
+        ),
+        config,
+    )
+
+
+@tf.keras.utils.register_keras_serializable(package="MLMicrOptik")
+class LayerScale(layers.Layer):
+    """Serializable per-channel scale used by the standard ConvNeXt block."""
+
+    def __init__(self, initial_value=1e-6, **kwargs):
+        super().__init__(**kwargs)
+        self.initial_value = float(initial_value)
+
+    def build(self, input_shape):
+        self.gamma = self.add_weight(
+            name="gamma",
+            shape=(int(input_shape[-1]),),
+            initializer=keras.initializers.Constant(self.initial_value),
+            trainable=True,
+        )
+        super().build(input_shape)
+
+    def call(self, inputs):
+        return inputs * self.gamma
+
+    def get_config(self):
+        config = super().get_config()
+        config.update({"initial_value": self.initial_value})
+        return config
+
+
+def _convnext_block(x, filters, name, regularizer):
+    shortcut = x
+    x = layers.DepthwiseConv2D(
+        7,
+        padding="same",
+        depthwise_regularizer=regularizer,
+        name=f"{name}_depthwise",
+    )(x)
+    x = layers.LayerNormalization(
+        epsilon=1e-6, name=f"{name}_norm"
+    )(x)
+    x = layers.Dense(
+        4 * filters,
+        kernel_regularizer=regularizer,
+        name=f"{name}_expand",
+    )(x)
+    x = layers.Activation("gelu", name=f"{name}_gelu")(x)
+    x = layers.Dense(
+        filters,
+        kernel_regularizer=regularizer,
+        name=f"{name}_project",
+    )(x)
+    x = LayerScale(name=f"{name}_layer_scale")(x)
+    return layers.Add(name=f"{name}_add")([shortcut, x])
+
+
+def ModelConvNeXtAtto(num_classes, config):
+    """ConvNeXt-Atto (depths 2/2/6/2, dims 40/80/160/320)."""
+    channels = 3 if config.Colour == "RGB" else 1
+    regularizer = _regularizer(config)
+    inputs = keras.Input(
+        shape=(config.ImgDim, config.ImgDim, channels),
+        name="image",
+    )
+    x = layers.Conv2D(
+        40,
+        4,
+        strides=4,
+        padding="valid",
+        kernel_regularizer=regularizer,
+        name="convnext_stem_conv",
+    )(inputs)
+    x = layers.LayerNormalization(
+        epsilon=1e-6, name="convnext_stem_norm"
+    )(x)
+    for stage_index, (depth, filters) in enumerate(
+        zip((2, 2, 6, 2), (40, 80, 160, 320)),
+        start=1,
+    ):
+        if stage_index > 1:
+            x = layers.LayerNormalization(
+                epsilon=1e-6,
+                name=f"convnext_down_{stage_index}_norm",
+            )(x)
+            x = layers.Conv2D(
+                filters,
+                2,
+                strides=2,
+                padding="valid",
+                kernel_regularizer=regularizer,
+                name=f"convnext_down_{stage_index}_conv",
+            )(x)
+        for block_index in range(1, depth + 1):
+            x = _convnext_block(
+                x,
+                filters,
+                f"convnext_stage_{stage_index}_block_{block_index}",
+                regularizer,
+            )
+    x = layers.GlobalAveragePooling2D(name="convnext_global_pool")(x)
+    x = layers.LayerNormalization(
+        epsilon=1e-6, name="features"
+    )(x)
+    if config.DropoutRate3 > 0:
+        x = layers.Dropout(config.DropoutRate3, name="convnext_dropout")(x)
+    outputs = layers.Dense(
+        num_classes,
+        activation="softmax",
+        kernel_regularizer=regularizer,
+        dtype="float16",
+        name="classifier",
+    )(x)
+    return _compile_classifier(
+        keras.Model(inputs, outputs, name="convnext_atto_classifier"),
+        config,
+    )
+
+
+def ModelEfficientNetB0(num_classes, config):
+    """Canonical Keras EfficientNet-B0 classifier with optional ImageNet weights."""
+    channels = 3 if config.Colour == "RGB" else 1
+    regularizer = _regularizer(config)
+    inputs = keras.Input(
+        shape=(config.ImgDim, config.ImgDim, channels),
+        name="image",
+    )
+    if channels == 1:
+        x = layers.Concatenate(name="efficientnet_gray_to_rgb")(
+            [inputs, inputs, inputs]
+        )
+    else:
+        x = inputs
+
+    # The shared loader supplies float32 images in the 0..1 range. The
+    # canonical Keras EfficientNet contains its own 1/255 preprocessing layer,
+    # so restore the expected 0..255 range before entering the backbone.
+    x = layers.Rescaling(255.0, name="efficientnet_input_adapter")(x)
+    backbone = keras.applications.EfficientNetB0(
+        include_top=False,
+        weights=(
+            "imagenet"
+            if config.Initialization == "pretrained_finetune"
+            else None
+        ),
+        input_shape=(config.ImgDim, config.ImgDim, 3),
+        pooling="avg",
+    )
+    # TensorFlow/Keras 2.10 stores the ImageNet preprocessing multiplier in
+    # Rescaling.scale as an EagerTensor. Inference works, but the legacy Keras
+    # JSON serializer then crashes at ModelCheckpoint. A plain Python list is
+    # numerically identical and makes full-model save/load reliable.
+    for backbone_layer in backbone.submodules:
+        if isinstance(backbone_layer, layers.Rescaling):
+            scale = getattr(backbone_layer, "scale", None)
+            if tf.is_tensor(scale):
+                scale_value = scale.numpy()
+                backbone_layer.scale = (
+                    scale_value.item()
+                    if scale_value.ndim == 0
+                    else scale_value.tolist()
+                )
+    backbone._name = "efficientnet_b0_backbone"
+    if config.Initialization == "pretrained_finetune":
+        backbone.trainable = False
+    x = backbone(x)
+    # Keep a stable top-level feature endpoint for the independent embedding
+    # report. Nested application layers are intentionally treated as an
+    # implementation detail.
+    x = layers.Activation("linear", name="features")(x)
+    if config.DropoutRate3 > 0:
+        x = layers.Dropout(
+            config.DropoutRate3,
+            name="efficientnet_head_dropout",
+        )(x)
+    outputs = layers.Dense(
+        num_classes,
+        activation="softmax",
+        kernel_regularizer=regularizer,
+        dtype="float16",
+        name="classifier",
+    )(x)
+    return _compile_classifier(
+        keras.Model(inputs, outputs, name="efficientnet_b0_classifier"),
+        config,
+    )
+
+
+def model_artifact_stem(config):
+    """Stable filesystem-safe name for one model architecture."""
+    return re.sub(
+        r"[^A-Za-z0-9]+", "-", str(config.ChooseModeMl)
+    ).strip("-")
+
+
+def model_artifact_paths(root_directory, config):
+    directory = Path(root_directory) / "keras_models"
+    stem = model_artifact_stem(config)
+    return {
+        "directory": directory,
+        "keras": directory / f"{stem}.keras",
+        "h5": directory / f"{stem}.h5",
+        "best": directory / f"{stem}__best.keras",
+        # Legacy ResFast64 exports were commonly named SAMPLES.h5.
+        "legacy_h5": Path(root_directory) / "SAMPLES.h5",
+    }
+
+
+def find_saved_model_artifact(root_directory, config):
+    """Find the existing model for an architecture, independent of initialization."""
+    paths = model_artifact_paths(root_directory, config)
+    explicit_weights = str(getattr(config, "WeightSource", "") or "").strip()
+    if explicit_weights and str(config.ChooseModeMl).strip().lower() in {"modelbeans", "resfast64"}:
+        candidate = Path(explicit_weights).expanduser()
+        if candidate.is_file():
+            return candidate
+        raise FileNotFoundError(f"Selected ModelBEANS weights file not found: {candidate}")
+    if paths["keras"].is_file():
+        return paths["keras"]
+
+    # ModelBEANS is intentionally able to continue training directly from
+    # the original C# TensorFlow/Keras file supplied by the user. Keep this
+    # fallback before generic legacy names so SAMPLES.h5 is never ignored.
+    if str(config.ChooseModeMl).strip().lower() in {"modelbeans", "resfast64"}:
+        legacy_candidates = (
+            paths["legacy_h5"],
+            paths["directory"] / "SAMPLES.h5",
+            paths["directory"] / "ModelBEANS.h5",
+        )
+        for candidate in legacy_candidates:
+            if candidate.is_file():
+                return candidate
+
+    # Compatibility with the short-lived format that incorrectly included
+    # initialization in the filename. Prefer the newest trained variant.
+    architecture = model_artifact_stem(config)
+    legacy_variants = list(
+        paths["directory"].glob(f"{architecture}__*.keras")
+    )
+    legacy_variants = [
+        path
+        for path in legacy_variants
+        if not path.stem.endswith("__best")
+    ]
+    if legacy_variants:
+        return max(legacy_variants, key=lambda path: path.stat().st_mtime)
+
+    legacy_root_model = Path(root_directory) / "model.keras"
+    return legacy_root_model if legacy_root_model.is_file() else None
+
+
+def export_selected_model_to_onnx(root_directory, config):
+    """Replace the single runtime model.onnx from the selected Keras model."""
+    root = Path(root_directory)
+    paths = model_artifact_paths(root_directory, config)
+    # WeightSource is an import-only file and may contain weights without a
+    # Keras model config. ONNX export must use the newly saved full model.
+    source_path = paths["keras"] if paths["keras"].is_file() else None
+    if source_path is None:
+        export_config = copy.copy(config)
+        export_config.WeightSource = ""
+        source_path = find_saved_model_artifact(root_directory, export_config)
+    if source_path is None:
+        raise FileNotFoundError(
+            f"Trained Keras model not found: {paths['keras'].name}"
+        )
+    _convert_to_onnx(str(source_path), config.Device)
+    generated_path = paths["directory"] / "model.onnx"
+    runtime_path = root / "model.onnx"
+    if generated_path != runtime_path and generated_path.is_file():
+        os.replace(generated_path, runtime_path)
+    if not runtime_path.is_file():
+        raise RuntimeError("ONNX converter did not create model.onnx.")
+    return str(runtime_path)
+
+
+def _convert_to_onnx(model_path, device):
+    # Loading tf2onnx/onnx during Qt startup can cause a Windows DLL conflict.
+    # Import the converter only when an export is actually requested.
+    import konvertToOnix
+
+    return konvertToOnix.load_and_convert_model(model_path, device)
+
+
+def _load_legacy_h5_weights(model, path):
+    """Load old Keras 2.5 weights whose H5 has no input-layer group."""
+    import h5py
+    loaded = 0
+    with h5py.File(path, "r") as handle:
+        names = handle.attrs.get("layer_names", [])
+        source_layers = []
+        for raw_name in names:
+            name = raw_name.decode() if isinstance(raw_name, bytes) else str(raw_name)
+            group = handle.get(name)
+            if group is None:
+                source_layers.append(None)
+                continue
+            datasets = []
+            weight_names = group.attrs.get("weight_names", [])
+            if len(weight_names):
+                # Keras stores HDF5 members alphabetically in some versions,
+                # but records the real kernel/bias order in weight_names.
+                for raw_weight_name in weight_names:
+                    weight_name = (
+                        raw_weight_name.decode()
+                        if isinstance(raw_weight_name, bytes)
+                        else str(raw_weight_name)
+                    )
+                    dataset = handle.get(weight_name)
+                    if dataset is None:
+                        # Older Keras files nest each dataset once more under
+                        # the layer group (for example conv2d/conv2d/kernel:0).
+                        dataset = group.get(weight_name.rsplit("/", 1)[-1])
+                    if dataset is None:
+                        dataset = group.get(
+                            f"{name}/{weight_name.rsplit('/', 1)[-1]}"
+                        )
+                    if dataset is not None:
+                        datasets.append(dataset)
+            else:
+                def collect(node):
+                    for value in node.values():
+                        if isinstance(value, h5py.Dataset):
+                            datasets.append(value)
+                        elif isinstance(value, h5py.Group):
+                            collect(value)
+                collect(group)
+            source_layers.append([dataset[()] for dataset in datasets])
+        source_by_name = {}
+        for raw_name, values in zip(names, source_layers):
+            name = raw_name.decode() if isinstance(raw_name, bytes) else str(raw_name)
+            if values is not None:
+                source_by_name[name] = values
+        used = set()
+        # First use exact legacy layer names. This preserves every trained
+        # tensor when the old model used the same generated Keras name.
+        for layer in model.layers:
+            values = source_by_name.get(layer.name)
+            if values is None or not layer.weights:
+                continue
+            if len(values) == len(layer.weights) and all(
+                tuple(value.shape) == tuple(weight.shape)
+                for value, weight in zip(values, layer.weights)
+            ):
+                layer.set_weights(values)
+                loaded += len(values)
+                used.add(layer.name)
+        # Some old C# saves have gaps in generated layer names. Fill only
+        # still-unmatched layers by the original H5 order and exact shapes.
+        target_layers = [layer for layer in model.layers if layer.weights and layer.name not in used]
+        remaining = [values for name, values in source_by_name.items() if name not in used]
+        for values, layer in zip(remaining, target_layers):
+            if len(values) == len(layer.weights) and all(
+                tuple(value.shape) == tuple(weight.shape)
+                for value, weight in zip(values, layer.weights)
+            ):
+                layer.set_weights(values)
+                loaded += len(values)
+    if loaded == 0:
+        raise ValueError(f"No compatible weights found in legacy H5: {path}")
+    return loaded
+
+
+def ModelBEANS(num_classes, config):
+    """Python equivalent of the C# ``ResNet64`` model used by SAMPLES.h5."""
+    channels = 3 if config.Colour == "RGB" else 1
+    inputs = keras.Input(
+        shape=(config.ImgDim, config.ImgDim, channels), name="img"
+    )
+    x = layers.Rescaling(1.0 / 255)(inputs)
+    x1 = layers.Conv2D(64, (6, 6), strides=(2, 2), padding="same", activation="relu", name="conv2d")(x)
+    x1 = layers.BatchNormalization(name="batch_normalization")(x1)
+    x2 = layers.Conv2D(64, (2, 2), strides=(2, 2), padding="same", activation="relu", name="conv2d_1")(x)
+    x2 = layers.BatchNormalization(name="batch_normalization_1")(x2)
+    x = layers.Add(name="add")([x1, x2])
+    x = layers.MaxPooling2D((3, 3), strides=(2, 2), padding="same", name="max_pooling2d")(x)
+
+    def residual_block(value, filters, conv_name, bn_name, add_name, projection_name=None):
+        shortcut = value
+        if projection_name is not None:
+            shortcut = layers.Conv2D(
+                filters, (1, 1), padding="same", activation="relu",
+                name=projection_name,
+            )(shortcut)
+        branch_input = shortcut
+        branch = layers.Conv2D(
+            filters, (3, 3), padding="same", activation="relu", name=conv_name
+        )(branch_input)
+        branch = layers.BatchNormalization(name=bn_name)(branch)
+        return layers.Add(name=add_name)([shortcut, branch])
+
+    x = residual_block(x, 64, "conv2d_5", "batch_normalization_5", "add_1")
+    x = residual_block(x, 128, "conv2d_10", "batch_normalization_9", "add_2", "conv2d_8")
+    x = residual_block(x, 128, "conv2d_14", "batch_normalization_13", "add_3")
+    x = residual_block(x, 128, "conv2d_18", "batch_normalization_17", "add_4")
+    x = residual_block(x, 256, "conv2d_23", "batch_normalization_21", "add_5", "conv2d_21")
+    x = layers.GlobalAveragePooling2D()(x)
+    x = layers.Dense(128, activation="relu", name="dense")(x)
+    x = layers.Dropout(0.2, name="dropout")(x)
+    x = layers.Activation("linear", name="features")(x)
+    outputs = layers.Dense(num_classes, activation="softmax", name="dense_1")(x)
+    return _compile_classifier(
+        keras.Model(inputs, outputs, name="ModelBEANS"), config,
+        # The legacy C# model used Adam with default settings.
+        learning_rate=config.LearningRate,
+    )
+
+
+def _resnet18_basic_block(
+    x,
+    filters,
+    stride,
+    name,
+    regularizer,
+):
+    shortcut = x
+    x = layers.Conv2D(
+        filters,
+        3,
+        strides=stride,
+        padding="same",
+        use_bias=False,
+        kernel_regularizer=regularizer,
+        name=f"{name}_conv_1",
+    )(x)
+    x = layers.BatchNormalization(name=f"{name}_bn_1")(x)
+    x = layers.Activation("relu", name=f"{name}_relu_1")(x)
+    x = layers.Conv2D(
+        filters,
+        3,
+        padding="same",
+        use_bias=False,
+        kernel_regularizer=regularizer,
+        name=f"{name}_conv_2",
+    )(x)
+    x = layers.BatchNormalization(name=f"{name}_bn_2")(x)
+    if stride != 1 or int(shortcut.shape[-1]) != filters:
+        shortcut = layers.Conv2D(
+            filters,
+            1,
+            strides=stride,
+            use_bias=False,
+            kernel_regularizer=regularizer,
+            name=f"{name}_projection",
+        )(shortcut)
+        shortcut = layers.BatchNormalization(
+            name=f"{name}_projection_bn"
+        )(shortcut)
+    x = layers.Add(name=f"{name}_add")([shortcut, x])
+    return layers.Activation("relu", name=f"{name}_out")(x)
+
+
+def ModelResNet18(num_classes, config):
+    """Canonical ResNet-18 basic-block classifier, trained from scratch."""
+    channels = 3 if config.Colour == "RGB" else 1
+    regularizer = _regularizer(config)
+    inputs = keras.Input(
+        shape=(config.ImgDim, config.ImgDim, channels),
+        name="image",
+    )
+    x = layers.Conv2D(
+        64,
+        7,
+        strides=2,
+        padding="same",
+        use_bias=False,
+        kernel_regularizer=regularizer,
+        name="resnet18_stem_conv",
+    )(inputs)
+    x = layers.BatchNormalization(name="resnet18_stem_bn")(x)
+    x = layers.Activation("relu", name="resnet18_stem_relu")(x)
+    x = layers.MaxPooling2D(
+        3,
+        strides=2,
+        padding="same",
+        name="resnet18_stem_pool",
+    )(x)
+    for stage_index, filters in enumerate((64, 128, 256, 512), start=1):
+        for block_index in range(1, 3):
+            x = _resnet18_basic_block(
+                x,
+                filters,
+                2 if stage_index > 1 and block_index == 1 else 1,
+                f"resnet18_stage_{stage_index}_block_{block_index}",
+                regularizer,
+            )
+    x = layers.GlobalAveragePooling2D(name="resnet18_global_pool")(x)
+    x = layers.Activation("linear", name="features")(x)
+    if config.DropoutRate3 > 0:
+        x = layers.Dropout(config.DropoutRate3, name="resnet18_dropout")(x)
+    outputs = layers.Dense(
+        num_classes,
+        activation="softmax",
+        kernel_regularizer=regularizer,
+        dtype="float16",
+        name="classifier",
+    )(x)
+    return _compile_classifier(
+        keras.Model(inputs, outputs, name="resnet18_classifier"),
+        config,
+    )
 
 
 #🔎 Пояснення, коли та чому з’являються повідомлення:
@@ -736,33 +1685,101 @@ def load_or_create_model(model_directory, ModelInst, num_classes, config, Colour
 def build_model_by_mode(num_classes, config):
     mode = str(getattr(config, "ChooseModeMl", "FastCNN")).strip()
     mode_key = mode.lower()
+    if mode_key in {"modelbeans", "resfast64"}:
+        return ModelBEANS(num_classes, config), "ModelBEANS"
     if mode_key in {"fastcnn", "modelinst1", "fast", "швидка"}:
         model = ModelInst1(num_classes, config)
-        return model, "Швидка"
+        return model, "Fast"
     if mode_key in {"balancedcnn", "modelinst", "balanced", "normal", "збалансована"}:
         model = ModelInst(num_classes, config)
-        return model, "Збалансована"
+        return model, "Balanced"
     if mode_key in {"complexcnn", "resnet50", "complex", "складна"}:
-        model = ModelInst(num_classes, config)
-        return model, "Складна"
+        model = ModelComplex(num_classes, config)
+        return model, "Complex"
+    if mode_key in {
+        "mobilenetv4",
+        "mobilenetv4-conv-small",
+        "mobilenetv4_conv_small",
+        "mobilenet-v4",
+    }:
+        return ModelMobileNetV4(num_classes, config), "MobileNetV4"
+    if mode_key in {"convnext-atto", "convnext_atto", "convnextatto"}:
+        return ModelConvNeXtAtto(num_classes, config), "ConvNeXt-Atto"
+    if mode_key in {
+        "efficientnetb0",
+        "efficientnet-b0",
+        "efficientnet_b0",
+        "efficientnet",
+        "factory",
+    }:
+        model = ModelEfficientNetB0(num_classes, config)
+        return model, "EfficientNet-B0"
+    if mode_key in {"resnet18", "resnet-18", "resnet_18"}:
+        return ModelResNet18(num_classes, config), "ResNet18"
     model = ModelInst(num_classes, config)
-    return model, mode
+    return model, "Balanced"
 
 
 def model_factory_by_mode(config):
     mode = str(getattr(config, "ChooseModeMl", "FastCNN")).strip().lower()
+    if mode in {"modelbeans", "resfast64"}:
+        return ModelBEANS
     if mode in {"fastcnn", "modelinst1", "fast", "швидка"}:
         return ModelInst1
+    if mode in {"complexcnn", "resnet50", "complex", "складна"}:
+        return ModelComplex
+    if mode in {
+        "mobilenetv4",
+        "mobilenetv4-conv-small",
+        "mobilenetv4_conv_small",
+        "mobilenet-v4",
+    }:
+        return ModelMobileNetV4
+    if mode in {"convnext-atto", "convnext_atto", "convnextatto"}:
+        return ModelConvNeXtAtto
+    if mode in {
+        "efficientnetb0",
+        "efficientnet-b0",
+        "efficientnet_b0",
+        "efficientnet",
+        "factory",
+    }:
+        return ModelEfficientNetB0
+    if mode in {"resnet18", "resnet-18", "resnet_18"}:
+        return ModelResNet18
     return ModelInst
 
 
 def model_label_by_mode(config):
     mode = str(getattr(config, "ChooseModeMl", "FastCNN")).strip().lower()
+    if mode in {"modelbeans", "resfast64"}:
+        return "ModelBEANS"
     if mode in {"fastcnn", "modelinst1", "fast", "швидка"}:
         return "Quick"
     if mode in {"balancedcnn", "modelinst", "balanced", "normal", "збалансована"}:
         return "Balanced"
-    return "Complex"
+    if mode in {"complexcnn", "resnet50", "complex", "складна"}:
+        return "Complex"
+    if mode in {
+        "mobilenetv4",
+        "mobilenetv4-conv-small",
+        "mobilenetv4_conv_small",
+        "mobilenet-v4",
+    }:
+        return "MobileNetV4"
+    if mode in {"convnext-atto", "convnext_atto", "convnextatto"}:
+        return "ConvNeXt-Atto"
+    if mode in {
+        "efficientnetb0",
+        "efficientnet-b0",
+        "efficientnet_b0",
+        "efficientnet",
+        "factory",
+    }:
+        return "EfficientNet-B0"
+    if mode in {"resnet18", "resnet-18", "resnet_18"}:
+        return "ResNet18"
+    return "Balanced"
 
 
 def print_model_info(model, title):
@@ -901,7 +1918,6 @@ LearningRate: 0.0005
 WeightDecay: 0.01
 
 # Параметри контролю навчання
-EarlyStoppingPatience: 10
 ReduceLRPatience: 5
 ReduceLRFactor: 0.5
 MonitorMetric: val_loss
@@ -920,7 +1936,7 @@ Overall Model Accuracy: {overall_accuracy:.2%}
 
 
 
-def Fit(root_directory, config, callbacks=None):
+def _legacy_Fit(root_directory, config, callbacks=None):
     # Увімкнення eager execution
     tf.config.run_functions_eagerly(True)
     # Увімкнення debug mode для tf.data
@@ -1211,15 +2227,6 @@ def Fit(root_directory, config, callbacks=None):
         mode='min' if 'loss' in config.MonitorMetric else 'max'
     )
     
-    # EarlyStopping - зупинка при погіршенні
-    early_stopping_callback = keras.callbacks.EarlyStopping(
-        monitor=config.MonitorMetric,
-        patience=config.EarlyStoppingPatience,
-        restore_best_weights=config.RestoreBestWeights,
-        verbose=1,
-        mode='min' if 'loss' in config.MonitorMetric else 'max'
-    )
-    
     # ReduceLROnPlateau - зменшення learning rate
     reduce_lr_callback = keras.callbacks.ReduceLROnPlateau(
         monitor=config.MonitorMetric,
@@ -1277,7 +2284,6 @@ def Fit(root_directory, config, callbacks=None):
     # Список всіх callbacks
     callbacks_list = [
         checkpoint_callback,
-        early_stopping_callback, 
         reduce_lr_callback,
         control_callback
     ]
@@ -1286,7 +2292,7 @@ def Fit(root_directory, config, callbacks=None):
     
     print(f"{Fore.GREEN}✅ Callbacks configured:{Style.RESET_ALL}")
     print(f"   📊 ModelCheckpoint: saving best model ({config.MonitorMetric})")
-    print(f"   ⏱️  EarlyStopping: stop after {config.EarlyStoppingPatience} epochs without improvement")
+    print("   ⏱️  Automatic early stopping: disabled")
     print(f"   📉 ReduceLR: decrease LR by factor {config.ReduceLRFactor} after {config.ReduceLRPatience} epochs")
     print(f"   🎯 Monitor: {config.MonitorMetric}")
 
@@ -1410,7 +2416,7 @@ def Fit(root_directory, config, callbacks=None):
             print(f"{Fore.YELLOW}📦 Previous ONNX renamed to: {backup_onnx_path}{Style.RESET_ALL}")
         except Exception as backup_error:
             print(f"{Fore.YELLOW}⚠️ Could not rename previous ONNX: {backup_error}{Style.RESET_ALL}")
-    konvertToOnix.load_and_convert_model(PachModel , config.Device)
+    _convert_to_onnx(PachModel, config.Device)
     
     # Аналіз embeddings та генерація графіків (для всіх типів моделей)
     if embedding_model is not None:
@@ -1481,8 +2487,8 @@ def Fit(root_directory, config, callbacks=None):
             # Міжкласові відстані з назвами
             print(f"\n{Fore.YELLOW}📏 Inter-class distances:{Style.RESET_ALL}")
             for (class1, class2), distance in inter_distances.items():
-                name1 = class_names[int(class1)] if int(class1) < len(class_names) else f"Клас_{int(class1)}"
-                name2 = class_names[int(class2)] if int(class2) < len(class_names) else f"Клас_{int(class2)}"
+                name1 = class_names[int(class1)] if int(class1) < len(class_names) else f"Class_{int(class1)}"
+                name2 = class_names[int(class2)] if int(class2) < len(class_names) else f"Class_{int(class2)}"
                 print(f"{Fore.CYAN}  {name1} ↔ {name2}: {distance:.4f}{Style.RESET_ALL}")
             
             # Якість кластеризації
@@ -1550,6 +2556,302 @@ def Fit(root_directory, config, callbacks=None):
         release_tensorflow_resources()
 
     return history
+
+
+def _models_are_compatible(loaded_model, expected_model):
+    """Compare executable structure without unstable generated layer names."""
+    try:
+        if tuple(loaded_model.input_shape) != tuple(expected_model.input_shape):
+            return False
+        if tuple(loaded_model.output_shape) != tuple(expected_model.output_shape):
+            return False
+        loaded_layer_types = tuple(
+            layer.__class__.__name__ for layer in loaded_model.layers
+        )
+        expected_layer_types = tuple(
+            layer.__class__.__name__ for layer in expected_model.layers
+        )
+        if loaded_layer_types != expected_layer_types:
+            return False
+        loaded_weights = tuple(tuple(weight.shape) for weight in loaded_model.weights)
+        expected_weights = tuple(
+            tuple(weight.shape) for weight in expected_model.weights
+        )
+        return loaded_weights == expected_weights
+    except Exception:
+        return False
+
+
+def _write_professional_settings(
+    root_directory,
+    config,
+    data,
+    report,
+    run_directory,
+):
+    snapshot = professional_training.config_snapshot(config)
+    lines = [
+        "ML MicrOptik training summary",
+        f"RunDirectory: {run_directory}",
+        f"DatasetSHA256: {data.dataset_hash}",
+        f"TrainSamples: {len(data.train_records)}",
+        f"ValidationSamples: {len(data.validation_records)}",
+        f"TestSamples: {len(data.test_records)}",
+        f"TestAccuracy: {report['accuracy']:.6f}",
+        f"TestBalancedAccuracy: {report['balanced_accuracy']:.6f}",
+        "",
+        "Effective configuration:",
+    ]
+    lines.extend(f"{key}: {value}" for key, value in sorted(snapshot.items()))
+    Path(root_directory, "Settings.txt").write_text(
+        "\n".join(lines) + "\n",
+        encoding="utf-8",
+    )
+
+
+def Fit(root_directory, config, callbacks=None):
+    """Professional deterministic classification training pipeline."""
+    config.validate()
+    professional_training.set_reproducibility(config.RandomSeed)
+    policy_name = "mixed_float16" if tf.config.list_physical_devices("GPU") else "float32"
+    mixed_precision.set_global_policy(policy_name)
+
+    root = Path(root_directory).resolve()
+    samples_directory = root / "SAMPLES"
+    root.mkdir(parents=True, exist_ok=True)
+    run_directory = professional_training.create_run_directory(root, config)
+    status_path = run_directory / "status.json"
+    status_path.write_text(
+        json.dumps({"status": "running"}, indent=2),
+        encoding="utf-8",
+    )
+
+    try:
+        data = professional_training.prepare_data(
+            samples_directory, config, run_directory
+        )
+        global Labels
+        Labels = list(data.class_names)
+        num_classes = len(Labels)
+        print(
+            f"{Fore.GREEN}Split ready: train={len(data.train_records)}, "
+            f"validation={len(data.validation_records)}, "
+            f"test={len(data.test_records)}{Style.RESET_ALL}"
+        )
+        print(
+            f"{Fore.CYAN}SplitMode={config.SplitMode}, "
+            f"Seed={config.RandomSeed}, DatasetSHA256={data.dataset_hash}"
+            f"{Style.RESET_ALL}"
+        )
+
+        model_factory = model_factory_by_mode(config)
+        artifact_paths = model_artifact_paths(root, config)
+        artifact_paths["directory"].mkdir(parents=True, exist_ok=True)
+        model_path = artifact_paths["keras"]
+        model = None
+        recreated = False
+        # Compatibility bridge for installations that predate the single
+        # architecture-specific filename.
+        load_path = find_saved_model_artifact(root, config)
+        if load_path is not None:
+            # Initialization describes creation only. Do not download or build
+            # ImageNet weights merely to validate an already trained model.
+            compatibility_config = copy.copy(config)
+            compatibility_config.Initialization = "from_scratch"
+            expected_model = model_factory(num_classes, compatibility_config)
+            loaded_model = None
+            try:
+                loaded_model = keras.models.load_model(load_path, compile=True)
+            except (ValueError, OSError) as exc:
+                # The original ResFast64 often used model.save_weights(),
+                # producing SAMPLES.h5 without a model config. It is not a
+                # load_model() artifact, but its tensors are compatible with
+                # the exact ModelBEANS definition above.
+                is_modelbeans = str(config.ChooseModeMl).strip().lower() in {
+                    "modelbeans", "resfast64"
+                }
+                is_legacy_weights = (
+                    Path(load_path).name.lower() == "samples.h5"
+                    or bool(str(getattr(config, "WeightSource", "") or "").strip())
+                )
+                if not (is_modelbeans and is_legacy_weights):
+                    raise
+                _load_legacy_h5_weights(expected_model, load_path)
+                model = expected_model
+                recreated = False
+                _compile_classifier(model, config)
+                print(
+                    f"{Fore.GREEN}ModelBEANS weights loaded from "
+                    f"{load_path.name}; continuing training.{Style.RESET_ALL}"
+                )
+            if loaded_model is not None and _models_are_compatible(loaded_model, expected_model):
+                model = loaded_model
+                if getattr(model, "optimizer", None) is None:
+                    _compile_classifier(model, config)
+                print(
+                    f"{Fore.GREEN}Compatible {config.ChooseModeMl} model loaded "
+                    f"from {load_path.name}; training continues from existing "
+                    f"weights and optimizer state. Initialization is ignored "
+                    f"for an existing model.{Style.RESET_ALL}"
+                )
+            elif model is None:
+                recreated = True
+                print(
+                    f"{Fore.YELLOW}The selected model configuration has no "
+                    f"compatible saved weights; a new model will be created."
+                    f"{Style.RESET_ALL}"
+                )
+                expected_model = model_factory(num_classes, config)
+        else:
+            expected_model = model_factory(num_classes, config)
+        if model is None:
+            model = expected_model
+            recreated = True
+        model._ml_model_was_recreated = recreated
+
+        checkpoint_path = run_directory / "best_model.keras"
+        callback_list = [
+            keras.callbacks.TerminateOnNaN(),
+            keras.callbacks.ModelCheckpoint(
+                filepath=str(checkpoint_path),
+                monitor=config.MonitorMetric,
+                save_best_only=config.SaveBestOnly,
+                verbose=1,
+                mode="min" if config.MonitorMetric == "val_loss" else "max",
+            ),
+            keras.callbacks.ReduceLROnPlateau(
+                monitor=config.MonitorMetric,
+                factor=config.ReduceLRFactor,
+                patience=config.ReduceLRPatience,
+                min_lr=max(config.LearningRate * 0.001, 1e-8),
+                verbose=1,
+                mode="min" if config.MonitorMetric == "val_loss" else "max",
+            ),
+            keras.callbacks.CSVLogger(
+                str(run_directory / "training_log.csv"), append=True
+            ),
+        ]
+        if callbacks:
+            callback_list.extend(callbacks)
+
+        try:
+            if (
+                recreated
+                and config.Initialization == "pretrained_finetune"
+                and config.Epoh > 1
+            ):
+                warmup_epochs = min(5, max(1, config.Epoh // 5))
+                warmup_history = model.fit(
+                    data.train_dataset,
+                    validation_data=data.validation_dataset,
+                    epochs=warmup_epochs,
+                    callbacks=callback_list,
+                    class_weight=data.class_weights,
+                    verbose=0,
+                )
+                model.get_layer("efficientnet_b0_backbone").trainable = True
+                _compile_classifier(
+                    model, config, max(config.LearningRate * 0.1, 1e-7)
+                )
+                history = model.fit(
+                    data.train_dataset,
+                    validation_data=data.validation_dataset,
+                    initial_epoch=warmup_epochs,
+                    epochs=config.Epoh,
+                    callbacks=callback_list,
+                    class_weight=data.class_weights,
+                    verbose=0,
+                )
+                for key, values in warmup_history.history.items():
+                    history.history[key] = list(values) + list(
+                        history.history.get(key, [])
+                    )
+            else:
+                history = model.fit(
+                    data.train_dataset,
+                    validation_data=data.validation_dataset,
+                    epochs=config.Epoh,
+                    callbacks=callback_list,
+                    class_weight=data.class_weights,
+                    verbose=0,
+                )
+        except tf.errors.ResourceExhaustedError as exc:
+            raise RuntimeError(
+                f"GPU memory is insufficient for BatchSize={data.effective_batch_size}. "
+                "Reduce BatchSize and start training again."
+            ) from exc
+        manually_stopped = any(
+            bool(getattr(callback, "stopped", False))
+            for callback in (callbacks or [])
+        )
+        professional_training.save_history(history, run_directory)
+
+        if checkpoint_path.is_file():
+            best_model = keras.models.load_model(checkpoint_path, compile=True)
+        else:
+            best_model = model
+        if getattr(best_model, "optimizer", None) is None:
+            _compile_classifier(best_model, config)
+
+        report = professional_training.save_classification_report(
+            best_model, data, run_directory, root
+        )
+        embedding_report = professional_training.save_embedding_analysis(
+            best_model, data, run_directory, root
+        )
+        best_model.save(artifact_paths["keras"])
+        best_model.save(artifact_paths["h5"])
+        if checkpoint_path.is_file():
+            shutil.copy2(checkpoint_path, artifact_paths["best"])
+        (root / "Labels.txt").write_text(
+            "\n".join(data.class_names) + "\n",
+            encoding="utf-8",
+        )
+        _write_professional_settings(
+            root, config, data, report, run_directory
+        )
+
+        export_selected_model_to_onnx(root, config)
+        professional_training.copy_run_artifacts(
+            root,
+            run_directory,
+            keras_path=artifact_paths["keras"],
+            h5_path=artifact_paths["h5"],
+        )
+
+        summary = {
+            "status": "stopped" if manually_stopped else "completed",
+            "run_directory": str(run_directory),
+            "dataset_sha256": data.dataset_hash,
+            "test_accuracy": report["accuracy"],
+            "test_balanced_accuracy": report["balanced_accuracy"],
+            "embedding_analysis": embedding_report,
+        }
+        status_path.write_text(
+            json.dumps(summary, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        history.run_directory = str(run_directory)
+        history.model_path = str(artifact_paths["keras"])
+        history.classification_report = report
+        history.manually_stopped = manually_stopped
+        print(
+            f"{Fore.GREEN}Independent test: "
+            f"accuracy={report['accuracy']:.4f}, "
+            f"balanced_accuracy={report['balanced_accuracy']:.4f}"
+            f"{Style.RESET_ALL}"
+        )
+        return history
+    except Exception as exc:
+        status_path.write_text(
+            json.dumps(
+                {"status": "failed", "error": str(exc)},
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        raise
 
 
 

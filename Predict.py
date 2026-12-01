@@ -21,7 +21,7 @@ def PredictTest(root_directory,os):
     # Відкрийте вікно Tkinter для вибору файлу зображення
     root = Tk()
     root.withdraw()  # Сховати основне вікно Tkinter
-    image_path = filedialog.askopenfilename(title="Виберіть зображення")
+    image_path = filedialog.askopenfilename(title="Select an image")
 
     # Закрийте вікно Tkinter
     root.destroy()
@@ -58,8 +58,8 @@ def PredictTest(root_directory,os):
 
         end_time = time.time()
 
-    print(f"Час передбачення: {(end_time - start_time) * 1000} ms")
-    print(f"Прогнозована мітка: {predicted_label}")
+    print(f"Prediction time: {(end_time - start_time) * 1000} ms")
+    print(f"Predicted label: {predicted_label}")
 
 
 
@@ -172,7 +172,7 @@ def Predict(root_directory,os):
       #  List_IMG_label[i]["Labl"] = Labels[index]
 
 
-    print(f"Час передбачення: {(end_time - start_time) * 1000:.2f} ms -" + "Name " + SamleName )
+    print(f"Prediction time: {(end_time - start_time) * 1000:.2f} ms - Name " + SamleName)
     return List_IMG_label
 
 
@@ -192,11 +192,11 @@ def PredictIMG():
     # Відкрийте вікно Tkinter для вибору файлу зображення
     root = Tk()
     root.withdraw()  # Сховати основне вікно Tkinter
-    image_path = filedialog.askopenfilename(title="Виберіть зображення")
+    image_path = filedialog.askopenfilename(title="Select an image")
     root.destroy()  # Закрийте вікно Tkinter
 
     if not image_path:
-        print("Зображення не вибрано.")
+        print("No image selected.")
         return
 
     # Завантаження зображення
@@ -213,7 +213,7 @@ def PredictIMG():
     predicted_label = np.argmax(predictions[0])
     List_IMG_label.append({"Labl": Labels[predicted_label], "Image": img})
 
-    print(f"Час передбачення: {(end_time - start_time) * 1000:.2f} ms - Name: { Labels[predicted_label]}")
+    print(f"Prediction time: {(end_time - start_time) * 1000:.2f} ms - Name: {Labels[predicted_label]}")
     return List_IMG_label
 
 
@@ -288,5 +288,5 @@ def Predict1(root_directory,os):
         List_IMG_label[i]["Labl"] = Labels[index]
     end_time = time.time()
 
-    print(f"Час передбачення: {(end_time - start_time) * 1000:.2f} ms -" + "Name " + SamleName )
+    print(f"Prediction time: {(end_time - start_time) * 1000:.2f} ms - Name " + SamleName)
     return List_IMG_label

@@ -1,6 +1,0 @@
-{"logTime": "0720/153912", "session": "START"}
-{"logTime": "0720/153933", "level": "INFO", "location": "components\\sessions\\core\\command_storage_manager.cc:275 operator()", "message": "No valid session file found: SessionRestore"}
-{"logTime": "0720/153933", "level": "INFO", "location": "components\\sessions\\core\\command_storage_manager.cc:275 operator()", "message": "Last session file not found for SessionType : SessionRestore"}
-{"logTime": "0720/154023", "session": "END"}
-{"logTime": "0720/154057", "session": "START"}
-{"logTime": "0720/154106", "session": "END"}
